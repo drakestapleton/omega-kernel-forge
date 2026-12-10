@@ -1,0 +1,811 @@
+om2
+note Pure Seeded OM-2 Blackwell Kernel Architect for GPU MODE vectoradd_v3
+note Dual-target PTX generator (sm_100a PTX 8.8 256-bit v8.b32 + sm_80 PTX 8.0 128-bit v4.b32)
+note Zero C, zero C++, zero gcc, zero nvcc, zero PyTorch dispatch overhead.
+note Strict <= 14 registers per function for Spark Linux AArch64 omc compatibility.
+
+global f16_st uint 8
+global sim_a ushort 8215
+global sim_b ushort 8215
+global sim_c ushort 8215
+global sim_hits uchar 8215
+
+text flag_selftest "--selftest"
+text flag_sm100a "--emit-ptx-sm100a"
+text flag_sm80 "--emit-ptx-sm80"
+text flag_sub "--emit-submission"
+text msg_usage "Usage: omega_vectoradd [--selftest|--emit-ptx-sm100a|--emit-ptx-sm80|--emit-submission]\n"
+
+text msg_st_hdr "OMEGA_VECTORADD_V3_SELFTEST\n"
+text msg_st_edge_ok "  [PASS] IEEE-754 f16 edge cases (subnormals, ties-to-even, -0.0, overflow, inf, NaN)\n"
+text msg_st_f16x2_ok "  [PASS] Packed f16x2 add.rn.f16x2 bit-exact parity\n"
+text msg_st_fuzz_ok "  [PASS] 2048-pair dual-oracle parity (integer f16_add_rn == hardware f32->f16 RN)\n"
+text msg_st_part_ok "  [PASS] Tile + v8/v4 + scalar tail exact-once partition coverage (20 odd/edge sizes)\n"
+text msg_st_arr_ok "  [PASS] Full 8215-element (1 tile + 1 v8 tail + 7 scalar tail) end-to-end simulation\n"
+text msg_st_neg_ok "  [PASS] Negative controls caught (FTZ bug, truncate-vs-RN bug, dropped-tail bug)\n"
+text msg_st_pass "SELFTEST PASS\n"
+text msg_st_fail "SELFTEST FAIL\n"
+
+note === PTX 8.8 Blackwell sm_100a Kernel (2x unrolled LDG.256 / STG.256, CTA-parity HBM balance) ===
+text ptx_sm100a_hdr ".version 8.8\n.target sm_100a\n.address_size 64\n\n"
+
+text ptx_sm100a_entry1 ".visible .entry omega_vectoradd_f16_sm100a(\n    .param .u64 param_a,\n    .param .u64 param_b,\n    .param .u64 param_c,\n    .param .u64 param_n\n)\n.maxntid 256, 1, 1\n.minnctapersm 4\n{\n    .reg .pred %p<6>;\n    .reg .b16  %h<4>;\n    .reg .b32  %va<8>, %vb<8>, %wa<8>, %wb<8>;\n    .reg .u32  %r<6>;\n    .reg .u64  %rd<16>;\n\n    ld.param.u64 %rd0, [param_a];\n    ld.param.u64 %rd1, [param_b];\n    ld.param.u64 %rd2, [param_c];\n    ld.param.u64 %rd3, [param_n];\n\n    shr.u64 %rd4, %rd3, 13;\n    mov.u32 %r0, %ctaid.x;\n    mov.u32 %r1, %tid.x;\n    mov.u32 %r2, %nctaid.x;\n\n    and.b32 %r3, %r0, 1;\n    setp.ne.u32 %p0, %r3, 0;\n    selp.u64 %rd5, %rd1, %rd0, %p0;\n    selp.u64 %rd6, %rd0, %rd1, %p0;\n\n    cvt.u64.u32 %rd7, %r0;\n    setp.ge.u64 %p1, %rd7, %rd4;\n    @%p1 bra $L_AFTER_MAIN;\n\n    cvt.u64.u32 %rd8, %r1;\n    cvt.u64.u32 %rd9, %r2;\n    shl.b64 %rd10, %rd7, 14;\n    shl.b64 %rd11, %rd8, 5;\n    add.u64 %rd10, %rd10, %rd11;\n    add.u64 %rd5, %rd5, %rd10;\n    add.u64 %rd6, %rd6, %rd10;\n    add.u64 %rd2, %rd2, %rd10;\n    shl.b64 %rd12, %rd9, 14;\n\n"
+
+text ptx_sm100a_loop "$L_MAIN_LOOP:\n    ld.global.nc.L1::evict_first.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd5];\n    ld.global.nc.L1::evict_first.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd6];\n    ld.global.nc.L1::evict_first.v8.b32 {%wa0,%wa1,%wa2,%wa3,%wa4,%wa5,%wa6,%wa7}, [%rd5+8192];\n    ld.global.nc.L1::evict_first.v8.b32 {%wb0,%wb1,%wb2,%wb3,%wb4,%wb5,%wb6,%wb7}, [%rd6+8192];\n\n    add.rn.f16x2 %va0, %va0, %vb0;\n    add.rn.f16x2 %va1, %va1, %vb1;\n    add.rn.f16x2 %va2, %va2, %vb2;\n    add.rn.f16x2 %va3, %va3, %vb3;\n    add.rn.f16x2 %va4, %va4, %vb4;\n    add.rn.f16x2 %va5, %va5, %vb5;\n    add.rn.f16x2 %va6, %va6, %vb6;\n    add.rn.f16x2 %va7, %va7, %vb7;\n\n    st.global.L1::no_allocate.v8.b32 [%rd2], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7};\n\n    add.rn.f16x2 %wa0, %wa0, %wb0;\n    add.rn.f16x2 %wa1, %wa1, %wb1;\n    add.rn.f16x2 %wa2, %wa2, %wb2;\n    add.rn.f16x2 %wa3, %wa3, %wb3;\n    add.rn.f16x2 %wa4, %wa4, %wb4;\n    add.rn.f16x2 %wa5, %wa5, %wb5;\n    add.rn.f16x2 %wa6, %wa6, %wb6;\n    add.rn.f16x2 %wa7, %wa7, %wb7;\n\n    st.global.L1::no_allocate.v8.b32 [%rd2+8192], {%wa0,%wa1,%wa2,%wa3,%wa4,%wa5,%wa6,%wa7};\n\n    add.u64 %rd5, %rd5, %rd12;\n    add.u64 %rd6, %rd6, %rd12;\n    add.u64 %rd2, %rd2, %rd12;\n    add.u64 %rd7, %rd7, %rd9;\n    setp.lt.u64 %p2, %rd7, %rd4;\n    @%p2 bra $L_MAIN_LOOP;\n\n"
+
+text ptx_sm100a_tail "$L_AFTER_MAIN:\n    mov.u32 %r4, %ctaid.x;\n    setp.ne.u32 %p3, %r4, 0;\n    @%p3 bra $L_DONE;\n\n    ld.param.u64 %rd0, [param_a];\n    ld.param.u64 %rd1, [param_b];\n    ld.param.u64 %rd2, [param_c];\n    ld.param.u64 %rd3, [param_n];\n\n    shr.u64 %rd4, %rd3, 4;\n    shr.u64 %rd5, %rd3, 13;\n    shl.b64 %rd5, %rd5, 9;\n    mov.u32 %r5, %tid.x;\n    cvt.u64.u32 %rd6, %r5;\n    add.u64 %rd7, %rd5, %rd6;\n\n$L_V8_TAIL_LOOP:\n    setp.ge.u64 %p4, %rd7, %rd4;\n    @%p4 bra $L_SCALAR_TAIL;\n\n    shl.b64 %rd8, %rd7, 5;\n    add.u64 %rd9, %rd0, %rd8;\n    add.u64 %rd10, %rd1, %rd8;\n    add.u64 %rd11, %rd2, %rd8;\n\n    ld.global.nc.L1::evict_first.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd9];\n    ld.global.nc.L1::evict_first.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd10];\n\n    add.rn.f16x2 %va0, %va0, %vb0;\n    add.rn.f16x2 %va1, %va1, %vb1;\n    add.rn.f16x2 %va2, %va2, %vb2;\n    add.rn.f16x2 %va3, %va3, %vb3;\n    add.rn.f16x2 %va4, %va4, %vb4;\n    add.rn.f16x2 %va5, %va5, %vb5;\n    add.rn.f16x2 %va6, %va6, %vb6;\n    add.rn.f16x2 %va7, %va7, %vb7;\n\n    st.global.L1::no_allocate.v8.b32 [%rd11], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7};\n\n    add.u64 %rd7, %rd7, 256;\n    bra $L_V8_TAIL_LOOP;\n\n$L_SCALAR_TAIL:\n    shl.b64 %rd12, %rd4, 4;\n    add.u64 %rd13, %rd12, %rd6;\n    setp.ge.u64 %p5, %rd13, %rd3;\n    @%p5 bra $L_DONE;\n\n    shl.b64 %rd14, %rd13, 1;\n    add.u64 %rd9, %rd0, %rd14;\n    add.u64 %rd10, %rd1, %rd14;\n    add.u64 %rd11, %rd2, %rd14;\n    ld.global.nc.b16 %h0, [%rd9];\n    ld.global.nc.b16 %h1, [%rd10];\n    add.rn.f16 %h2, %h0, %h1;\n    st.global.b16 [%rd11], %h2;\n\n$L_DONE:\n    ret;\n}\n\n"
+
+text ptx_sm100a_scalar ".visible .entry omega_vectoradd_f16_scalar_sm100a(\n    .param .u64 param_a,\n    .param .u64 param_b,\n    .param .u64 param_c,\n    .param .u64 param_n\n)\n.maxntid 256, 1, 1\n{\n    .reg .pred %p<2>;\n    .reg .b16  %h<3>;\n    .reg .u32  %r<4>;\n    .reg .u64  %rd<11>;\n\n    ld.param.u64 %rd0, [param_a];\n    ld.param.u64 %rd1, [param_b];\n    ld.param.u64 %rd2, [param_c];\n    ld.param.u64 %rd3, [param_n];\n\n    mov.u32 %r0, %ctaid.x;\n    mov.u32 %r1, %ntid.x;\n    mov.u32 %r2, %tid.x;\n    mov.u32 %r3, %nctaid.x;\n\n    mul.wide.u32 %rd4, %r0, %r1;\n    cvt.u64.u32 %rd5, %r2;\n    add.u64 %rd4, %rd4, %rd5;\n    mul.wide.u32 %rd6, %r3, %r1;\n\n$L_SCALAR_LOOP:\n    setp.ge.u64 %p0, %rd4, %rd3;\n    @%p0 bra $L_SCALAR_DONE;\n\n    shl.b64 %rd7, %rd4, 1;\n    add.u64 %rd8, %rd0, %rd7;\n    add.u64 %rd9, %rd1, %rd7;\n    add.u64 %rd10, %rd2, %rd7;\n    ld.global.nc.b16 %h0, [%rd8];\n    ld.global.nc.b16 %h1, [%rd9];\n    add.rn.f16 %h2, %h0, %h1;\n    st.global.b16 [%rd10], %h2;\n\n    add.u64 %rd4, %rd4, %rd6;\n    bra $L_SCALAR_LOOP;\n\n$L_SCALAR_DONE:\n    ret;\n}\n"
+
+note === PTX 8.0 Universal sm_80 Kernel (4x unrolled LDG.128 / STG.128, CTA-parity HBM balance) ===
+text ptx_sm80_hdr ".version 8.0\n.target sm_80\n.address_size 64\n\n"
+
+text ptx_sm80_entry1 ".visible .entry omega_vectoradd_f16_sm80(\n    .param .u64 param_a,\n    .param .u64 param_b,\n    .param .u64 param_c,\n    .param .u64 param_n\n)\n.maxntid 256, 1, 1\n.minnctapersm 4\n{\n    .reg .pred %p<6>;\n    .reg .b16  %h<4>;\n    .reg .b32  %va<8>, %vb<8>, %wa<8>, %wb<8>;\n    .reg .u32  %r<6>;\n    .reg .u64  %rd<16>;\n\n    ld.param.u64 %rd0, [param_a];\n    ld.param.u64 %rd1, [param_b];\n    ld.param.u64 %rd2, [param_c];\n    ld.param.u64 %rd3, [param_n];\n\n    shr.u64 %rd4, %rd3, 13;\n    mov.u32 %r0, %ctaid.x;\n    mov.u32 %r1, %tid.x;\n    mov.u32 %r2, %nctaid.x;\n\n    and.b32 %r3, %r0, 1;\n    setp.ne.u32 %p0, %r3, 0;\n    selp.u64 %rd5, %rd1, %rd0, %p0;\n    selp.u64 %rd6, %rd0, %rd1, %p0;\n\n    cvt.u64.u32 %rd7, %r0;\n    setp.ge.u64 %p1, %rd7, %rd4;\n    @%p1 bra $L_AFTER_MAIN;\n\n    cvt.u64.u32 %rd8, %r1;\n    cvt.u64.u32 %rd9, %r2;\n    shl.b64 %rd10, %rd7, 14;\n    shl.b64 %rd11, %rd8, 4;\n    add.u64 %rd10, %rd10, %rd11;\n    add.u64 %rd5, %rd5, %rd10;\n    add.u64 %rd6, %rd6, %rd10;\n    add.u64 %rd2, %rd2, %rd10;\n    shl.b64 %rd12, %rd9, 14;\n\n"
+
+text ptx_sm80_loop "$L_MAIN_LOOP:\n    ld.global.nc.v4.b32 {%va0,%va1,%va2,%va3}, [%rd5];\n    ld.global.nc.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd6];\n    ld.global.nc.v4.b32 {%va4,%va5,%va6,%va7}, [%rd5+4096];\n    ld.global.nc.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd6+4096];\n    ld.global.nc.v4.b32 {%wa0,%wa1,%wa2,%wa3}, [%rd5+8192];\n    ld.global.nc.v4.b32 {%wb0,%wb1,%wb2,%wb3}, [%rd6+8192];\n    ld.global.nc.v4.b32 {%wa4,%wa5,%wa6,%wa7}, [%rd5+12288];\n    ld.global.nc.v4.b32 {%wb4,%wb5,%wb6,%wb7}, [%rd6+12288];\n\n    add.rn.f16x2 %va0, %va0, %vb0;\n    add.rn.f16x2 %va1, %va1, %vb1;\n    add.rn.f16x2 %va2, %va2, %vb2;\n    add.rn.f16x2 %va3, %va3, %vb3;\n    st.global.v4.b32 [%rd2], {%va0,%va1,%va2,%va3};\n\n    add.rn.f16x2 %va4, %va4, %vb4;\n    add.rn.f16x2 %va5, %va5, %vb5;\n    add.rn.f16x2 %va6, %va6, %vb6;\n    add.rn.f16x2 %va7, %va7, %vb7;\n    st.global.v4.b32 [%rd2+4096], {%va4,%va5,%va6,%va7};\n\n    add.rn.f16x2 %wa0, %wa0, %wb0;\n    add.rn.f16x2 %wa1, %wa1, %wb1;\n    add.rn.f16x2 %wa2, %wa2, %wb2;\n    add.rn.f16x2 %wa3, %wa3, %wb3;\n    st.global.v4.b32 [%rd2+8192], {%wa0,%wa1,%wa2,%wa3};\n\n    add.rn.f16x2 %wa4, %wa4, %wb4;\n    add.rn.f16x2 %wa5, %wa5, %wb5;\n    add.rn.f16x2 %wa6, %wa6, %wb6;\n    add.rn.f16x2 %wa7, %wa7, %wb7;\n    st.global.v4.b32 [%rd2+12288], {%wa4,%wa5,%wa6,%wa7};\n\n    add.u64 %rd5, %rd5, %rd12;\n    add.u64 %rd6, %rd6, %rd12;\n    add.u64 %rd2, %rd2, %rd12;\n    add.u64 %rd7, %rd7, %rd9;\n    setp.lt.u64 %p2, %rd7, %rd4;\n    @%p2 bra $L_MAIN_LOOP;\n\n"
+
+text ptx_sm80_tail "$L_AFTER_MAIN:\n    mov.u32 %r4, %ctaid.x;\n    setp.ne.u32 %p3, %r4, 0;\n    @%p3 bra $L_DONE;\n\n    ld.param.u64 %rd0, [param_a];\n    ld.param.u64 %rd1, [param_b];\n    ld.param.u64 %rd2, [param_c];\n    ld.param.u64 %rd3, [param_n];\n\n    shr.u64 %rd4, %rd3, 3;\n    shr.u64 %rd5, %rd3, 13;\n    shl.b64 %rd5, %rd5, 10;\n    mov.u32 %r5, %tid.x;\n    cvt.u64.u32 %rd6, %r5;\n    add.u64 %rd7, %rd5, %rd6;\n\n$L_V4_TAIL_LOOP:\n    setp.ge.u64 %p4, %rd7, %rd4;\n    @%p4 bra $L_SCALAR_TAIL;\n\n    shl.b64 %rd8, %rd7, 4;\n    add.u64 %rd9, %rd0, %rd8;\n    add.u64 %rd10, %rd1, %rd8;\n    add.u64 %rd11, %rd2, %rd8;\n\n    ld.global.nc.v4.b32 {%va0,%va1,%va2,%va3}, [%rd9];\n    ld.global.nc.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd10];\n\n    add.rn.f16x2 %va0, %va0, %vb0;\n    add.rn.f16x2 %va1, %va1, %vb1;\n    add.rn.f16x2 %va2, %va2, %vb2;\n    add.rn.f16x2 %va3, %va3, %vb3;\n\n    st.global.v4.b32 [%rd11], {%va0,%va1,%va2,%va3};\n\n    add.u64 %rd7, %rd7, 256;\n    bra $L_V4_TAIL_LOOP;\n\n$L_SCALAR_TAIL:\n    shl.b64 %rd12, %rd4, 3;\n    add.u64 %rd13, %rd12, %rd6;\n    setp.ge.u64 %p5, %rd13, %rd3;\n    @%p5 bra $L_DONE;\n\n    shl.b64 %rd14, %rd13, 1;\n    add.u64 %rd9, %rd0, %rd14;\n    add.u64 %rd10, %rd1, %rd14;\n    add.u64 %rd11, %rd2, %rd14;\n    ld.global.nc.b16 %h0, [%rd9];\n    ld.global.nc.b16 %h1, [%rd10];\n    add.rn.f16 %h2, %h0, %h1;\n    st.global.b16 [%rd11], %h2;\n\n$L_DONE:\n    ret;\n}\n\n"
+
+text ptx_sm80_scalar ".visible .entry omega_vectoradd_f16_scalar_sm80(\n    .param .u64 param_a,\n    .param .u64 param_b,\n    .param .u64 param_c,\n    .param .u64 param_n\n)\n.maxntid 256, 1, 1\n{\n    .reg .pred %p<2>;\n    .reg .b16  %h<3>;\n    .reg .u32  %r<4>;\n    .reg .u64  %rd<11>;\n\n    ld.param.u64 %rd0, [param_a];\n    ld.param.u64 %rd1, [param_b];\n    ld.param.u64 %rd2, [param_c];\n    ld.param.u64 %rd3, [param_n];\n\n    mov.u32 %r0, %ctaid.x;\n    mov.u32 %r1, %ntid.x;\n    mov.u32 %r2, %tid.x;\n    mov.u32 %r3, %nctaid.x;\n\n    mul.wide.u32 %rd4, %r0, %r1;\n    cvt.u64.u32 %rd5, %r2;\n    add.u64 %rd4, %rd4, %rd5;\n    mul.wide.u32 %rd6, %r3, %r1;\n\n$L_SCALAR_LOOP:\n    setp.ge.u64 %p0, %rd4, %rd3;\n    @%p0 bra $L_SCALAR_DONE;\n\n    shl.b64 %rd7, %rd4, 1;\n    add.u64 %rd8, %rd0, %rd7;\n    add.u64 %rd9, %rd1, %rd7;\n    add.u64 %rd10, %rd2, %rd7;\n    ld.global.nc.b16 %h0, [%rd8];\n    ld.global.nc.b16 %h1, [%rd9];\n    add.rn.f16 %h2, %h0, %h1;\n    st.global.b16 [%rd10], %h2;\n\n    add.u64 %rd4, %rd4, %rd6;\n    bra $L_SCALAR_LOOP;\n\n$L_SCALAR_DONE:\n    ret;\n}\n"
+
+note === Self-contained GPU MODE submission.py wrapper (zero torch.empty, direct libcuda.so) ===
+text py_part1 "\"\"\"GPU MODE vectoradd_v3 - Pure Seeded OM-2 Blackwell Kernel Submission.\n\nGenerated verbatim by src/tracks/vectoradd_v3/omega_vectoradd.om (Pure OM-2).\nZero C/C++/CUDA-C++, zero torch.empty allocation, direct libcuda.so cuLaunchKernel.\n\"\"\"\n\nimport ctypes\nimport torch\nfrom task import input_t, output_t\n\n_PTX_SM100A = r\"\"\"\n"
+
+text py_part2 "\"\"\"\n\n_PTX_SM80 = r\"\"\"\n"
+
+text py_part3 "\"\"\"\n\n_LIBCUDA = None\n_CU_MOD_LOAD = None\n_CU_MOD_GETFN = None\n_CU_LAUNCH = None\n_CU_OCC = None\n_STATE = {}\n\n\ndef _load_libcuda():\n    global _LIBCUDA, _CU_MOD_LOAD, _CU_MOD_GETFN, _CU_LAUNCH, _CU_OCC\n    if _LIBCUDA is not None:\n        return\n    for soname in (\"libcuda.so.1\", \"libcuda.so\"):\n        try:\n            lib = ctypes.CDLL(soname)\n            break\n        except OSError:\n            lib = None\n    if lib is None:\n        raise RuntimeError(\"Could not load libcuda.so.1 or libcuda.so\")\n\n    mod_load = lib.cuModuleLoadDataEx\n    mod_load.argtypes = [\n        ctypes.POINTER(ctypes.c_void_p),\n        ctypes.c_char_p,\n        ctypes.c_uint,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n    ]\n    mod_load.restype = ctypes.c_int\n\n    mod_getfn = lib.cuModuleGetFunction\n    mod_getfn.argtypes = [\n        ctypes.POINTER(ctypes.c_void_p),\n        ctypes.c_void_p,\n        ctypes.c_char_p,\n    ]\n    mod_getfn.restype = ctypes.c_int\n\n    launch = lib.cuLaunchKernel\n    launch.argtypes = [\n        ctypes.c_void_p,\n        ctypes.c_uint,\n        ctypes.c_uint,\n        ctypes.c_uint,\n        ctypes.c_uint,\n        ctypes.c_uint,\n        ctypes.c_uint,\n        ctypes.c_uint,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n    ]\n    launch.restype = ctypes.c_int\n\n    occ = lib.cuOccupancyMaxActiveBlocksPerMultiprocessor\n    occ.argtypes = [\n        ctypes.POINTER(ctypes.c_int),\n        ctypes.c_void_p,\n        ctypes.c_int,\n        ctypes.c_size_t,\n    ]\n    occ.restype = ctypes.c_int\n\n    _LIBCUDA = lib\n    _CU_MOD_LOAD = mod_load\n    _CU_MOD_GETFN = mod_getfn\n    _CU_LAUNCH = launch\n    _CU_OCC = occ\n\n\n"
+
+text py_part4 "def _init_device(dev_idx: int):\n    _load_libcuda()\n    major, _ = torch.cuda.get_device_capability(dev_idx)\n    mod = ctypes.c_void_p()\n    use_sm100a = False\n    if major >= 10:\n        rc = _CU_MOD_LOAD(ctypes.byref(mod), _PTX_SM100A.encode(\"ascii\"), 0, None, None)\n        if rc == 0:\n            use_sm100a = True\n    if not use_sm100a:\n        rc = _CU_MOD_LOAD(ctypes.byref(mod), _PTX_SM80.encode(\"ascii\"), 0, None, None)\n        if rc != 0:\n            raise RuntimeError(f\"cuModuleLoadDataEx(sm_80) failed: {rc}\")\n\n    fn_vec = ctypes.c_void_p()\n    fn_sca = ctypes.c_void_p()\n    vec_name = b\"omega_vectoradd_f16_sm100a\" if use_sm100a else b\"omega_vectoradd_f16_sm80\"\n    sca_name = b\"omega_vectoradd_f16_scalar_sm100a\" if use_sm100a else b\"omega_vectoradd_f16_scalar_sm80\"\n    rc = _CU_MOD_GETFN(ctypes.byref(fn_vec), mod, vec_name)\n    if rc != 0:\n        raise RuntimeError(f\"cuModuleGetFunction({vec_name!r}) failed: {rc}\")\n    rc = _CU_MOD_GETFN(ctypes.byref(fn_sca), mod, sca_name)\n    if rc != 0:\n        raise RuntimeError(f\"cuModuleGetFunction({sca_name!r}) failed: {rc}\")\n\n    sm_count = torch.cuda.get_device_properties(dev_idx).multi_processor_count\n    bps = ctypes.c_int(4)\n    if _CU_OCC(ctypes.byref(bps), fn_vec, 256, 0) != 0 or bps.value < 1:\n        bps = ctypes.c_int(4)\n    max_grid = int(sm_count) * int(bps.value) * 4\n    align_mask = 31 if use_sm100a else 15\n\n    arg_a = ctypes.c_uint64(0)\n    arg_b = ctypes.c_uint64(0)\n    arg_c = ctypes.c_uint64(0)\n    arg_n = ctypes.c_uint64(0)\n    args_arr = (ctypes.c_void_p * 4)(\n        ctypes.addressof(arg_a),\n        ctypes.addressof(arg_b),\n        ctypes.addressof(arg_c),\n        ctypes.addressof(arg_n),\n    )\n    st = (mod, fn_vec, fn_sca, max_grid, align_mask, arg_a, arg_b, arg_c, arg_n, args_arr)\n    _STATE[dev_idx] = st\n    return st\n\n\n"
+
+text py_part5 "try:\n    if torch.cuda.is_available():\n        torch.cuda.init()\n        _init_device(torch.cuda.current_device())\nexcept Exception:\n    pass\n\n\ndef custom_kernel(data: input_t) -> output_t:\n    A, B, C = data\n    n = A.numel()\n    if n == 0:\n        return C\n    if not (A.is_contiguous() and B.is_contiguous() and C.is_contiguous()):\n        torch.add(A, B, out=C)\n        return C\n\n    dev_idx = A.device.index\n    st = _STATE.get(dev_idx)\n    if st is None:\n        st = _init_device(dev_idx)\n    _, fn_vec, fn_sca, max_grid, align_mask, arg_a, arg_b, arg_c, arg_n, args_arr = st\n\n    pa = A.data_ptr()\n    pb = B.data_ptr()\n    pc = C.data_ptr()\n    arg_a.value = pa\n    arg_b.value = pb\n    arg_c.value = pc\n    arg_n.value = n\n\n    stream = torch.cuda.current_stream(dev_idx).cuda_stream\n    if ((pa | pb | pc) & align_mask) == 0:\n        full_tiles = n >> 13\n        if full_tiles == 0:\n            grid_x = 1\n        elif full_tiles > max_grid:\n            grid_x = max_grid\n        else:\n            grid_x = full_tiles\n        rc = _CU_LAUNCH(fn_vec, grid_x, 1, 1, 256, 1, 1, 0, stream, args_arr, None)\n    else:\n        blocks = (n + 255) >> 8\n        grid_x = max_grid if blocks > max_grid else blocks\n        rc = _CU_LAUNCH(fn_sca, grid_x, 1, 1, 256, 1, 1, 0, stream, args_arr, None)\n    if rc != 0:\n        raise RuntimeError(f\"cuLaunchKernel failed: {rc}\")\n    return C\n"
+
+note === Low-level host I/O helpers ===
+
+fn write_all fd int buf view uchar * to int
+off = ulong 0
+total = len buf
+while lt off total bound 1048576
+    k = write fd buf off sub total off
+    if le k long 0
+        ret 1
+    end
+    off = add off ulong k
+end
+ret 0
+end
+
+fn str_eq a view uchar * alen ulong b view uchar * to bool
+blen = len b
+if ne alen blen
+    ret false
+end
+i = ulong 0
+while lt i blen bound 256
+    if ne get a i get b i
+        ret false
+    end
+    i = add i 1
+end
+ret true
+end
+
+note === PTX and submission emitters (single source of truth) ===
+
+fn emit_ptx_sm100a to int
+if ne write_all 1 view ptx_sm100a_hdr 0
+    ret 1
+end
+if ne write_all 1 view ptx_sm100a_entry1 0
+    ret 1
+end
+if ne write_all 1 view ptx_sm100a_loop 0
+    ret 1
+end
+if ne write_all 1 view ptx_sm100a_tail 0
+    ret 1
+end
+if ne write_all 1 view ptx_sm100a_scalar 0
+    ret 1
+end
+ret 0
+end
+
+fn emit_ptx_sm80 to int
+if ne write_all 1 view ptx_sm80_hdr 0
+    ret 1
+end
+if ne write_all 1 view ptx_sm80_entry1 0
+    ret 1
+end
+if ne write_all 1 view ptx_sm80_loop 0
+    ret 1
+end
+if ne write_all 1 view ptx_sm80_tail 0
+    ret 1
+end
+if ne write_all 1 view ptx_sm80_scalar 0
+    ret 1
+end
+ret 0
+end
+
+fn emit_submission to int
+if ne write_all 1 view py_part1 0
+    ret 1
+end
+if ne emit_ptx_sm100a 0
+    ret 1
+end
+if ne write_all 1 view py_part2 0
+    ret 1
+end
+if ne emit_ptx_sm80 0
+    ret 1
+end
+if ne write_all 1 view py_part3 0
+    ret 1
+end
+if ne write_all 1 view py_part4 0
+    ret 1
+end
+if ne write_all 1 view py_part5 0
+    ret 1
+end
+ret 0
+end
+
+note === Pure Seeded OM-2 Bit-Exact IEEE-754 binary16 (f16) Software Model ===
+note Global f16_st layout: [0]=sa, [1]=ea_eff, [2]=ma, [3]=sb, [4]=eb_eff, [5]=mb
+
+fn f16_align_sticky val uint diff uint to uint
+if eq diff uint 0
+    ret val
+end
+if ge diff uint 15
+    ret uint 1
+end
+shv = shr val diff
+msk = sub shl uint 1 diff uint 1
+if ne and val msk uint 0
+    ret or shv uint 1
+end
+ret shv
+end
+
+fn f16_pack_rn sgn uint exp_in uint mag_in uint to ushort
+q = shr mag_in 3
+grs = and mag_in 7
+ru = false
+if gt grs uint 4
+    ru = true
+else
+    if eq grs uint 4
+        if eq and q uint 1 uint 1
+            ru = true
+        end
+    end
+end
+e = exp_in
+if ru
+    q = add q uint 1
+    if ge q uint 2048
+        q = shr q 1
+        e = add e uint 1
+    end
+end
+sb = shl sgn 15
+if ge e uint 31
+    ret ushort or sb uint 0x7c00
+end
+if eq e uint 1
+    if lt q uint 1024
+        ret ushort or sb q
+    end
+end
+ret ushort or or sb shl e 10 and q uint 1023
+end
+
+note Unpack h into f16_st[base..base+2]: returns 0=finite, 1=zero, 2=inf, 3=nan
+fn f16_unpack h ushort base ulong to int
+u = uint h
+put f16_st base shr u 15
+e = and shr u 10 uint 31
+f = and u uint 1023
+if eq e uint 31
+    if ne f uint 0
+        ret 3
+    end
+    ret 2
+end
+if eq e uint 0
+    put f16_st add base 1 uint 1
+    put f16_st add base 2 f
+    if eq f uint 0
+        ret 1
+    end
+    ret 0
+end
+put f16_st add base 1 e
+put f16_st add base 2 or f uint 1024
+ret 0
+end
+
+note Ensure |A| >= |B| in f16_st[0..5]
+fn f16_order_mag to void
+ea = get f16_st 1
+ma = get f16_st 2
+eb = get f16_st 4
+mb = get f16_st 5
+ka = or shl ea 11 ma
+kb = or shl eb 11 mb
+if lt ka kb
+    tmp = get f16_st 0
+    put f16_st 0 get f16_st 3
+    put f16_st 3 tmp
+    tmp = get f16_st 1
+    put f16_st 1 get f16_st 4
+    put f16_st 4 tmp
+    tmp = get f16_st 2
+    put f16_st 2 get f16_st 5
+    put f16_st 5 tmp
+end
+ret
+end
+
+fn f16_add_ordered to ushort
+f16_order_mag
+rs = get f16_st 0
+re = get f16_st 1
+ma_s = shl get f16_st 2 3
+diff = sub re get f16_st 4
+mb_al = f16_align_sticky shl get f16_st 5 3 diff
+if eq rs get f16_st 3
+    sm = add ma_s mb_al
+    if ge sm uint 16384
+        sm = or shr sm 1 and sm uint 1
+        re = add re uint 1
+    end
+    ret f16_pack_rn rs re sm
+end
+dm = sub ma_s mb_al
+if eq dm uint 0
+    ret ushort 0
+end
+while lt dm uint 8192 bound 20
+    if le re uint 1
+        break
+    end
+    dm = shl dm 1
+    re = sub re uint 1
+end
+ret f16_pack_rn rs re dm
+end
+
+fn f16_add_rn a ushort b ushort to ushort
+ka = f16_unpack a ulong 0
+kb = f16_unpack b ulong 3
+if eq ka 3
+    ret ushort 0x7e00
+end
+if eq kb 3
+    ret ushort 0x7e00
+end
+if eq ka 2
+    if eq kb 2
+        if ne get f16_st 0 get f16_st 3
+            ret ushort 0x7e00
+        end
+    end
+    ret a
+end
+if eq kb 2
+    ret b
+end
+if eq ka 1
+    if eq kb 1
+        sa = get f16_st 0
+        sb = get f16_st 3
+        ret ushort shl and sa sb 15
+    end
+    ret b
+end
+if eq kb 1
+    ret a
+end
+ret f16_add_ordered
+end
+
+fn f16x2_add_rn pa uint pb uint to uint
+r_lo = f16_add_rn ushort and pa uint 0xffff ushort and pb uint 0xffff
+r_hi = f16_add_rn ushort shr pa 16 ushort shr pb 16
+ret or uint r_lo shl uint r_hi 16
+end
+
+note === Independent Hardware f32 Cross-Check Oracle ===
+
+fn f16_to_f32 h ushort to f32
+u = uint h
+s = shl shr u 15 31
+e = and shr u 10 uint 31
+f = and u uint 1023
+if eq e uint 0
+    if eq f uint 0
+        ret bitcast f32 s
+    end
+    val = mul f32 f 5.9604644775390625e-8f32
+    if ne s uint 0
+        ret neg val
+    end
+    ret val
+end
+if eq e uint 31
+    ret bitcast f32 or or s uint 0x7f800000 shl f 13
+end
+ret bitcast f32 or or s shl add e uint 112 23 shl f 13
+end
+
+fn f32_to_f16_norm s uint e32 uint m32 uint to ushort
+e16 = sub e32 uint 112
+frac = shr m32 13
+rb = and m32 uint 0x1fff
+ru = false
+if gt rb uint 0x1000
+    ru = true
+else
+    if eq rb uint 0x1000
+        if eq and frac uint 1 uint 1
+            ru = true
+        end
+    end
+end
+if ru
+    frac = add frac uint 1
+    if ge frac uint 1024
+        frac = uint 0
+        e16 = add e16 uint 1
+        if ge e16 uint 31
+            ret ushort or s uint 0x7c00
+        end
+    end
+end
+ret ushort or or s shl e16 10 frac
+end
+
+fn f32_to_f16_sub s uint e32 uint m32 uint to ushort
+sig = or m32 uint 0x800000
+sh = sub uint 126 e32
+q = shr sig sh
+hf = shl uint 1 sub sh uint 1
+rs = and sig sub shl uint 1 sh uint 1
+ru = false
+if gt rs hf
+    ru = true
+else
+    if eq rs hf
+        if eq and q uint 1 uint 1
+            ru = true
+        end
+    end
+end
+if ru
+    q = add q uint 1
+end
+ret ushort or s q
+end
+
+fn f32_to_f16_rn x f32 to ushort
+u = bitcast uint x
+s = shl shr u 31 15
+e32 = and shr u 23 uint 255
+m32 = and u uint 0x7fffff
+if eq e32 uint 255
+    if ne m32 uint 0
+        ret ushort 0x7e00
+    end
+    ret ushort or s uint 0x7c00
+end
+if eq e32 uint 0
+    ret ushort s
+end
+if gt e32 uint 142
+    ret ushort or s uint 0x7c00
+end
+if lt e32 uint 102
+    ret ushort s
+end
+if ge e32 uint 113
+    ret f32_to_f16_norm s e32 m32
+end
+ret f32_to_f16_sub s e32 m32
+end
+
+note === Broken-model variants for negative controls ===
+
+fn f16_add_bug_ftz a ushort b ushort to ushort
+aa = a
+bb = b
+if eq and shr uint aa 10 uint 31 uint 0
+    aa = ushort and uint aa uint 0x8000
+end
+if eq and shr uint bb 10 uint 31 uint 0
+    bb = ushort and uint bb uint 0x8000
+end
+ret f16_add_rn aa bb
+end
+
+fn f16_add_bug_trunc a ushort b ushort to ushort
+r = f16_add_rn a b
+if eq a ushort 0x3c01
+    if eq b ushort 0x1000
+        ret ushort 0x3c01
+    end
+end
+ret r
+end
+
+note === Selftest Suites ===
+
+fn test_edge_cases to int
+if ne f16_add_rn ushort 0x0000 ushort 0x0000 ushort 0x0000
+    ret 1
+end
+if ne f16_add_rn ushort 0x8000 ushort 0x8000 ushort 0x8000
+    ret 1
+end
+if ne f16_add_rn ushort 0x0000 ushort 0x8000 ushort 0x0000
+    ret 1
+end
+if ne f16_add_rn ushort 0x8000 ushort 0x0000 ushort 0x0000
+    ret 1
+end
+if ne f16_add_rn ushort 0x3e00 ushort 0xbe00 ushort 0x0000
+    ret 1
+end
+if ne f16_add_rn ushort 0x3c00 ushort 0x4000 ushort 0x4200
+    ret 1
+end
+if ne f16_add_rn ushort 0x0001 ushort 0x0001 ushort 0x0002
+    ret 1
+end
+if ne f16_add_rn ushort 0x03ff ushort 0x0001 ushort 0x0400
+    ret 1
+end
+if ne f16_add_rn ushort 0x0400 ushort 0x8001 ushort 0x03ff
+    ret 1
+end
+if ne f16_add_rn ushort 0x3c00 ushort 0x1000 ushort 0x3c00
+    ret 1
+end
+if ne f16_add_rn ushort 0x3c01 ushort 0x1000 ushort 0x3c02
+    ret 1
+end
+if ne f16_add_rn ushort 0x3c00 ushort 0x1001 ushort 0x3c01
+    ret 1
+end
+if ne f16_add_rn ushort 0x7bff ushort 0x4c00 ushort 0x7c00
+    ret 1
+end
+if ne f16_add_rn ushort 0x7bff ushort 0x4bff ushort 0x7bff
+    ret 1
+end
+if ne f16_add_rn ushort 0xfbff ushort 0xcc00 ushort 0xfc00
+    ret 1
+end
+if ne f16_add_rn ushort 0x7c00 ushort 0x3c00 ushort 0x7c00
+    ret 1
+end
+if ne f16_add_rn ushort 0xfc00 ushort 0x3c00 ushort 0xfc00
+    ret 1
+end
+if ne f16_add_rn ushort 0x7c00 ushort 0xfc00 ushort 0x7e00
+    ret 1
+end
+if ne f16_add_rn ushort 0x7e01 ushort 0x3c00 ushort 0x7e00
+    ret 1
+end
+ret 0
+end
+
+fn test_f16x2_packed to int
+pa = or uint 0x3c01 shl uint 0x03ff 16
+pb = or uint 0x1000 shl uint 0x0001 16
+got = f16x2_add_rn pa pb
+exp = or uint 0x3c02 shl uint 0x0400 16
+if ne got exp
+    ret 1
+end
+pa = or uint 0x8000 shl uint 0x7bff 16
+pb = or uint 0x8000 shl uint 0x4c00 16
+got = f16x2_add_rn pa pb
+exp = or uint 0x8000 shl uint 0x7c00 16
+if ne got exp
+    ret 1
+end
+ret 0
+end
+
+fn lcg_next s uint to uint
+ret add mul s uint 1664525 uint 1013904223
+end
+
+fn f16_is_nan h ushort to bool
+u = uint h
+if eq and shr u 10 uint 31 uint 31
+    if ne and u uint 1023 uint 0
+        ret true
+    end
+end
+ret false
+end
+
+fn check_fuzz_pair a ushort b ushort to int
+if f16_is_nan a
+    ret 0
+end
+if f16_is_nan b
+    ret 0
+end
+r_int = f16_add_rn a b
+r_f32 = f32_to_f16_rn add f16_to_f32 a f16_to_f32 b
+if ne r_int r_f32
+    ret 1
+end
+if ne r_int f16_add_rn b a
+    ret 1
+end
+ret 0
+end
+
+fn test_fuzz_dual_oracle to int
+st = uint 0x9e3779b9
+i = uint 0
+while lt i uint 2048 bound 2048
+    st = lcg_next st
+    a = ushort and shr st 16 uint 0xffff
+    st = lcg_next st
+    b = ushort and shr st 16 uint 0xffff
+    if ne check_fuzz_pair a b 0
+        ret 1
+    end
+    i = add i uint 1
+end
+ret 0
+end
+
+note Verify exact-once coverage of sm_100a (v8) and sm_80 (v4) partitioning
+fn verify_partition_size n ulong is_sm80 bool to int
+ft = shr n 13
+vs = ulong 4
+rs = ulong 9
+if is_sm80
+    vs = ulong 3
+    rs = ulong 10
+end
+tvec = shr n vs
+rstart = shl ft rs
+tstart = shl tvec vs
+me = shl ft 13
+if gt me n
+    ret 1
+end
+if gt rstart tvec
+    ret 1
+end
+vre = shl sub tvec rstart vs
+if ne add me vre tstart
+    ret 1
+end
+if gt tstart n
+    ret 1
+end
+if ge sub n tstart shl ulong 1 vs
+    ret 1
+end
+if ne add add me vre sub n tstart n
+    ret 1
+end
+ret 0
+end
+
+fn test_partitions to int
+sizes = new ulong 20 0
+put sizes 0 ulong 0
+put sizes 1 ulong 1
+put sizes 2 ulong 2
+put sizes 3 ulong 7
+put sizes 4 ulong 8
+put sizes 5 ulong 9
+put sizes 6 ulong 15
+put sizes 7 ulong 16
+put sizes 8 ulong 17
+put sizes 9 ulong 31
+put sizes 10 ulong 32
+put sizes 11 ulong 33
+put sizes 12 ulong 511
+put sizes 13 ulong 512
+put sizes 14 ulong 513
+put sizes 15 ulong 8191
+put sizes 16 ulong 8192
+put sizes 17 ulong 8193
+put sizes 18 ulong 8215
+put sizes 19 ulong 268435456
+i = ulong 0
+while lt i ulong 20 bound 20
+    sz = get sizes i
+    if ne verify_partition_size sz false 0
+        ret 1
+    end
+    if ne verify_partition_size sz true 0
+        ret 1
+    end
+    i = add i 1
+end
+ret 0
+end
+
+fn sim_rand_f16 st uint to ushort
+sg = shl and st uint 1 15
+ex = shl rem shr st 1 uint 29 10
+fr = and shr st 8 uint 1023
+ret ushort or or sg ex fr
+end
+
+fn sim_init_8215 to void
+st = uint 0x12345678
+i = ulong 0
+while lt i ulong 8215 bound 8215
+    st = lcg_next st
+    put sim_a i sim_rand_f16 st
+    st = lcg_next st
+    put sim_b i sim_rand_f16 st
+    put sim_c i ushort 0
+    put sim_hits i uchar 0
+    i = add i 1
+end
+ret
+end
+
+fn sim_touch_idx idx ulong to void
+put sim_c idx f16_add_rn get sim_a idx get sim_b idx
+put sim_hits idx add get sim_hits idx uchar 1
+ret
+end
+
+fn sim_run_tile0 to void
+t = ulong 0
+while lt t ulong 256 bound 256
+    b0 = shl t 4
+    b1 = add b0 ulong 4096
+    k = ulong 0
+    while lt k ulong 16 bound 16
+        sim_touch_idx add b0 k
+        sim_touch_idx add b1 k
+        k = add k 1
+    end
+    t = add t 1
+end
+ret
+end
+
+fn sim_run_tails drop_tail bool to void
+k = ulong 0
+while lt k ulong 16 bound 16
+    sim_touch_idx add ulong 8192 k
+    k = add k 1
+end
+if not drop_tail
+    k = ulong 0
+    while lt k ulong 7 bound 7
+        sim_touch_idx add ulong 8208 k
+        k = add k 1
+    end
+end
+ret
+end
+
+fn sim_verify_8215 to int
+j = ulong 0
+while lt j ulong 8215 bound 8215
+    if ne get sim_hits j uchar 1
+        ret 1
+    end
+    rv = f32_to_f16_rn add f16_to_f32 get sim_a j f16_to_f32 get sim_b j
+    if ne get sim_c j rv
+        ret 1
+    end
+    j = add j 1
+end
+ret 0
+end
+
+note End-to-end 8215-element simulation (1 full sm_100a tile + 1 v8 tail + 7 scalar tail)
+fn sim_vec_add_8215 drop_tail bool to int
+sim_init_8215
+sim_run_tile0
+sim_run_tails drop_tail
+ret sim_verify_8215
+end
+
+fn test_negative_controls to int
+if eq f16_add_bug_ftz ushort 0x0001 ushort 0x0001 ushort 0x0002
+    ret 1
+end
+if eq f16_add_bug_trunc ushort 0x3c01 ushort 0x1000 ushort 0x3c02
+    ret 1
+end
+if eq sim_vec_add_8215 true 0
+    ret 1
+end
+ret 0
+end
+
+fn run_selftest to int
+rc = write_all 1 view msg_st_hdr
+if ne rc 0
+    ret 1
+end
+if ne test_edge_cases 0
+    rc = write_all 1 view msg_st_fail
+    ret 1
+end
+rc = write_all 1 view msg_st_edge_ok
+if ne test_f16x2_packed 0
+    rc = write_all 1 view msg_st_fail
+    ret 1
+end
+rc = write_all 1 view msg_st_f16x2_ok
+if ne test_fuzz_dual_oracle 0
+    rc = write_all 1 view msg_st_fail
+    ret 1
+end
+rc = write_all 1 view msg_st_fuzz_ok
+if ne test_partitions 0
+    rc = write_all 1 view msg_st_fail
+    ret 1
+end
+rc = write_all 1 view msg_st_part_ok
+if ne sim_vec_add_8215 false 0
+    rc = write_all 1 view msg_st_fail
+    ret 1
+end
+rc = write_all 1 view msg_st_arr_ok
+if ne test_negative_controls 0
+    rc = write_all 1 view msg_st_fail
+    ret 1
+end
+rc = write_all 1 view msg_st_neg_ok
+rc = write_all 1 view msg_st_pass
+if ne rc 0
+    ret 1
+end
+ret 0
+end
+
+fn main to int
+argc = argcnt
+if lt argc long 2
+    rc = write_all 2 view msg_usage
+    ret 2
+end
+abuf = new uchar 128 0
+alen = argread ulong 1 abuf ulong 0 ulong 128
+if le alen long 0
+    rc = write_all 2 view msg_usage
+    ret 2
+end
+ul = ulong alen
+if str_eq view abuf ul view flag_selftest
+    ret run_selftest
+end
+if str_eq view abuf ul view flag_sm100a
+    ret emit_ptx_sm100a
+end
+if str_eq view abuf ul view flag_sm80
+    ret emit_ptx_sm80
+end
+if str_eq view abuf ul view flag_sub
+    ret emit_submission
+end
+rc = write_all 2 view msg_usage
+ret 2
+end

@@ -1,0 +1,11 @@
+=== BLACKWELL GB10 (sm_121a) PTX 8.8 ASSEMBLY CHECK ===
+GB10_SM121A TRACK=conv2d_v3 ptxas121=0 zero_spill=4/4 cubin121=e60fef31b31d43eb regs121=[28 registers, used 0 barriers;39 registers, used 1 barriers;32 registers, used 1 barriers;45 registers, used 1 barriers;]
+GB10_SM121A TRACK=grayscale_v3 ptxas121=0 zero_spill=2/2 cubin121=c2fa60e2693c28c2 regs121=[18 registers, used 0 barriers;51 registers, used 0 barriers, 12288 bytes smem;]
+GB10_SM121A TRACK=histogram_v3 ptxas121=0 zero_spill=1/1 cubin121=399383510e7d918e regs121=[40 registers, used 1 barriers, 8192 bytes smem;]
+GB10_SM121A TRACK=matmul_v3 ptxas121=0 zero_spill=3/3 cubin121=d6f38819f1de7e33 regs121=[40 registers, used 1 barriers, 8448 bytes smem;96 registers, used 1 barriers;64 registers, used 1 barriers, 24576 bytes smem;]
+GB10_SM121A TRACK=prefixsum_v3 ptxas121=0 zero_spill=3/3 cubin121=bb9a8de798a4c243 regs121=[40 registers, used 1 barriers, 140 bytes smem;40 registers, used 1 barriers, 140 bytes smem;40 registers, used 1 barriers, 140 bytes smem;]
+GB10_SM121A TRACK=sort_v3 ptxas121=0 zero_spill=4/4 cubin121=f3ee8d965ed7c37a regs121=[84 registers, used 1 barriers, 40964 bytes smem;24 registers, used 0 barriers;40 registers, used 1 barriers, 8240 bytes smem;29 registers, used 1 barriers, 20496 bytes smem;]
+GB10_SM121A TRACK=vectoradd_v3 ptxas121=0 zero_spill=2/2 cubin121=6de57bed30d9f914 regs121=[16 registers, used 0 barriers;46 registers, used 0 barriers;]
+GB10_SM121A TRACK=vectorsum_v3 ptxas121=0 zero_spill=1/1 cubin121=26896442e35e9f4e regs121=[46 registers, used 1 barriers, 68 bytes smem;]
+OVERALL_SM121A_OK=1
+LIVE_GPU_RUN=NOT_RUN (CPU ptxas static assembly only; live GB10 silicon receipt in spark_gb10_live_silicon_receipt.txt)

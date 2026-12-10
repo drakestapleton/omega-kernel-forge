@@ -1,0 +1,79 @@
+# Omega Kernel Forge — Lean 4 Formal Invariants Verification Receipt
+timestamp_utc: 2026-12-10T12:37:31Z
+lean_binary: /Users/drakestapleton/.local/bin/lean
+lean_version: Lean (version 4.32.2, arm64-apple-darwin24.6.0, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)
+proof_file: /Users/drakestapleton/workspace/omega-kernel-forge/proofs/OmegaKernelForgeInvariants.lean
+proof_sha256: 7fd083e5dae6a46bc52eb1b5211560a0de4755dab6ffb18a3dba239e25cb4a84
+command: lean -DwarningAsError=true /Users/drakestapleton/workspace/omega-kernel-forge/proofs/OmegaKernelForgeInvariants.lean
+sorry_count: 0
+native_decide_count: 0
+custom_axiom_count: 0
+unsafe_extern_count: 0
+axioms: [propext, Classical.choice, Quot.sound]
+
+## Model-to-System Links (Source Files)
+- sort_v3: src/tracks/sort_v3/omega_sort.om (lines 54, 68-74)
+- grayscale_v3: src/tracks/grayscale_v3/omega_grayscale.om (lines 78-81, 126-206)
+- matmul_v3: src/tracks/matmul_v3/omega_matmul.om (lines 671-724, 813-839)
+- conv2d_v3: src/tracks/conv2d_v3/omega_conv2d.om (lines 747-804)
+- prefixsum_v3: src/tracks/prefixsum_v3/omega_prefixsum.om (lines 576-588, 689-690, 801-827)
+- histogram_v3: src/tracks/histogram_v3/omega_histogram.om (lines 76-78, 372, 402-404)
+
+## Broken-Model Negative Controls (9 Machine-Checked Refutations)
+- negative_control sort_neg_control_raw_u32_violates_order: REFUTED (raw UInt32 violates -1.0f32 < +1.0f32: 0xBF800000 > 0x3F800000)
+- negative_control gray_neg_control_unswizzled_stride8_bank_conflict: REFUTED (unswizzled stride-8 hits same SMEM bank for lanes 0 and 1)
+- negative_control gray_neg_control_unswizzled_sts128_bank_conflict: REFUTED (unswizzled STS.128 stride-2 hits same SMEM bank for lanes 0 and 4)
+- negative_control gray_neg_control_unswizzled_lds128_bank_conflict: REFUTED (unswizzled LDS.128 stride-6 hits same SMEM bank for lanes 0 and 4)
+- negative_control matmul_neg_control_unswizzled_col_bank_conflict: REFUTED (unswizzled ldmatrix column hits same SMEM bank for rows 0 and 1)
+- negative_control matmul_neg_control_serpentine_no_clamp_oob: REFUTED (unclamped GROUP_M=8 maps pid=61 < 13*7 out of bounds pm >= 13)
+- negative_control conv2d_neg_control_wraparound_past_valid: REFUTED (y = 64 - K + 1, dy = K - 1 wraps modulo 64: 0 != 64)
+- negative_control prefixsum_neg_control_1bit_shift_collides: REFUTED (epoch*2+state collides across epochs: (0,2) == (1,0) == 2)
+- negative_control histogram_neg_control_factor4_overcounts: REFUTED (popc(m)+4*popc(m&um) overcounts uniform lane: 5 != 4)
+
+## Kernel Verification & #print axioms Output
+'OmegaKernelForgeInvariants.sort_encode_decode_left' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.sort_encode_decode_right' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.sort_encode_preserves_order' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.sort_bit_entropy_digit_skip_sound' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.sort_neg_control_raw_u32_violates_order' does not depend on any axioms
+'OmegaKernelForgeInvariants.gray_swz_involutive' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_swz_injective' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_swz_surjective' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_sm100a_sts128_zero_bank_conflicts' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_sm100a_lds128_zero_bank_conflicts' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_sm80_lds128_stride3_zero_bank_conflicts' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_neg_control_unswizzled_stride8_bank_conflict' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_neg_control_unswizzled_sts128_bank_conflict' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_neg_control_unswizzled_lds128_bank_conflict' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.matmul_swz3_involutive' depends on axioms: [propext]
+'OmegaKernelForgeInvariants.matmul_swz3_row_bijective' depends on axioms: [propext]
+'OmegaKernelForgeInvariants.matmul_swz3_ldmatrix_zero_bank_conflicts' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.l2_serpentine_in_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.l2_serpentine_inv_in_bounds' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.l2_serpentine_left_inv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.l2_serpentine_right_inv' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.matmul_neg_control_unswizzled_col_bank_conflict' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.matmul_neg_control_serpentine_no_clamp_oob' does not depend on any axioms
+'OmegaKernelForgeInvariants.conv2d_gauss_complex_mul_int' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.conv2d_gauss_complex_mul_rat' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.conv2d_gauss_gemm_channel_sum_exact' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.conv2d_overlap_save_zero_wraparound' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.conv2d_neg_control_wraparound_past_valid' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.conv2d_neg_control_wraparound_witness' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.prefixsum_epoch_tag_injective' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.prefixsum_distinct_epochs_never_collide' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.prefixsum_bitwise_tag_eq' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.prefixsum_neg_control_1bit_shift_collides' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.histogram_uniform_word_16843009_iff' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.histogram_warp_rle_conservation_fn' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.histogram_warp_rle_conservation_mask' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.histogram_full_128B_warp_conservation' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.histogram_neg_control_factor4_overcounts' depends on axioms: [propext, Quot.sound]
+
+## Verification Verdict
+exit_code: 0
+sorryAx_occurrences: 0
+ofReduceBool_occurrences: 0
+trustCompiler_occurrences: 0
+broken_model_controls: 9 REFUTED (PASS)
+status: PROVED

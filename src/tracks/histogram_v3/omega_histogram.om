@@ -1,0 +1,807 @@
+om2
+note Pure Seeded OM-2 Blackwell Kernel Compiler for GPU MODE histogram_v3
+note Target: Exact uint8 -> int64[256] histogram across 0%-100% contention
+note Single-launch zero-memset architecture:
+note   - 8x warp-private SMEM sub-histograms (8 KiB total, zero inter-warp contention)
+note   - Blackwell sm_100a LDG.256 (v8.b32 = 32 B/thread = 1024 B/warp coalesced)
+note   - Ampere/Hopper sm_80 LDG.128 (v4.b32 = 16 B/thread = 512 B/warp coalesced)
+note   - Warp-uniform contention discriminator (b0 == b1 ballot popc >= 3):
+note       low contention (0-10%): 3-inst/byte red.shared.add.u32 on warp-private SMEM
+note       high contention (40-100%): 4-byte uniform word collapse + match.any.sync.b32 + bfind + popc
+note   - Persistent partials + self-resetting atomic ticket (atom.acq_rel.gpu.global.add.u32)
+note   - Last CTA reduces partials in u64 (4x unrolled) and overwrites output[256] via st.global.u64
+
+note ============================================================
+note Global buffers for CLI parsing and selftest simulation
+note ============================================================
+
+global g_arg uchar 128
+global g_data uchar 65536
+global g_ref ulong 256
+global g_out ulong 256
+global g_partials uint 16384
+global g_smem uint 2048
+global g_ticket uint 1
+global g_wbytes uint 32
+global g_wmask uint 32
+
+note ============================================================
+note CLI flag strings and status messages
+note ============================================================
+
+text s_flag_selftest "--selftest"
+text s_flag_sm100a "--emit-ptx-sm100a"
+text s_flag_sm80 "--emit-ptx-sm80"
+text s_flag_sub "--emit-submission"
+text s_usage "usage: omega_histogram [--selftest | --emit-ptx-sm100a | --emit-ptx-sm80 | --emit-submission]\n"
+text s_pass_hdr "=== OMEGA HISTOGRAM_V3 PURE OM-2 SELFTEST ===\n"
+text s_t1_ok "PASS test_1_0pct_random (N=65536, 0% contention, exact 256 bins)\n"
+text s_t2_ok "PASS test_2_10pct_evil (N=65536, 10% contention, evil=137, exact 256 bins)\n"
+text s_t3_ok "PASS test_3_40pct_evil (N=65536, 40% contention, evil=42, warp-collapse exact)\n"
+text s_t4_ok "PASS test_4_90pct_evil (N=65536, 90% contention, evil=200, 4B+warp-collapse exact)\n"
+text s_t5_ok "PASS test_5_100pct_evil (N=32768, 100% contention, evil=7, all-uniform skip exact)\n"
+text s_t6_ok "PASS test_6_odd_tails (N=0,1,7,15,16,17,31,32,33,511,513,1023,1025,4099 exact)\n"
+text s_t7_ok "PASS test_7_idempotent (3x repeated calls on dirty output, zero memset, ticket=0)\n"
+text s_t8_ok "PASS test_8_neg_control (1-bin +1 fault caught by exact verifier)\n"
+text s_all_ok "ALL 8 SELFTESTS PASSED | B200 roofline 10.5MB=1.31us | zero-memset single-launch\n"
+text s_fail_msg "FAIL: selftest mismatch detected\n"
+
+note ============================================================
+note PTX Emission Strings (Shared & Target-Specific)
+note ============================================================
+
+text p_hdr_sm100a ".version 8.8\n.target sm_100a\n.address_size 64\n\n.visible .entry omega_histogram_sm100a(\n    .param .u64 p_data,\n    .param .u64 p_output,\n    .param .u64 p_partials,\n    .param .u64 p_ticket,\n    .param .u64 p_size\n)\n.maxntid 256, 1, 1\n{\n"
+
+text p_hdr_sm80 ".version 8.0\n.target sm_80\n.address_size 64\n\n.visible .entry omega_histogram_sm80(\n    .param .u64 p_data,\n    .param .u64 p_output,\n    .param .u64 p_partials,\n    .param .u64 p_ticket,\n    .param .u64 p_size\n)\n.maxntid 256, 1, 1\n{\n"
+
+text p_decls "    .shared .align 16 .b8 smem_hist[8192];\n\n    .reg .pred %p_zero, %p_unal, %p_loop, %p_hi, %p_unif, %p_nunif, %p_ldr, %p_allu;\n    .reg .pred %p_cta0, %p_tail, %p_sloop, %p_one, %p_t0, %p_last, %p_u4, %p_rem;\n    .reg .u32 %r_tid, %r_ctaid, %r_nctaid, %r_lane, %r_warp;\n    .reg .u32 %r_smem, %r_wbase, %r_z, %r_one, %r_c256;\n    .reg .u32 %r_zoff, %r_zptr;\n    .reg .u32 %r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7;\n    .reg .u32 %r_b, %r_b0, %r_b1, %r_rep, %r_um, %r_m, %r_mu, %r_ldr;\n    .reg .u32 %r_cnt, %r_cntu, %r_key, %r_addr, %r_ballot, %r_npairs;\n    .reg .u32 %r_s0, %r_s1, %r_s2, %r_s3, %r_s4, %r_s5, %r_s6, %r_s7;\n    .reg .u32 %r_sum, %r_sbase, %r_old, %r_n1, %r_islast, %r_c, %r_c4;\n    .reg .u32 %r_boff, %r_ooff, %r_gwarp, %r_twarp;\n    .reg .u64 %rd_data, %rd_out, %rd_part, %rd_tkt, %rd_size;\n    .reg .u64 %rd_align, %rd_nchunks, %rd_wchunk, %rd_stride, %rd_off, %rd_ptr;\n    .reg .u64 %rd_tstart, %rd_i, %rd_gstride;\n    .reg .u64 %rd_pptr, %rd_optr, %rd_sum, %rd_t0, %rd_t1, %rd_t2, %rd_t3;\n\n"
+
+text p_prologue "    ld.param.u64 %rd_data, [p_data];\n    cvta.to.global.u64 %rd_data, %rd_data;\n    ld.param.u64 %rd_out, [p_output];\n    cvta.to.global.u64 %rd_out, %rd_out;\n    ld.param.u64 %rd_part, [p_partials];\n    cvta.to.global.u64 %rd_part, %rd_part;\n    ld.param.u64 %rd_tkt, [p_ticket];\n    cvta.to.global.u64 %rd_tkt, %rd_tkt;\n    ld.param.u64 %rd_size, [p_size];\n\n    mov.u32 %r_tid, %tid.x;\n    mov.u32 %r_ctaid, %ctaid.x;\n    mov.u32 %r_nctaid, %nctaid.x;\n    mov.u32 %r_lane, %laneid;\n    shr.u32 %r_warp, %r_tid, 5;\n    mov.u32 %r_smem, smem_hist;\n    mov.u32 %r_z, 0;\n    mov.u32 %r_one, 1;\n    mov.u32 %r_c256, 256;\n\n    shl.b32 %r_wbase, %r_warp, 10;\n    add.u32 %r_wbase, %r_smem, %r_wbase;\n\n    shl.b32 %r_zoff, %r_tid, 4;\n    add.u32 %r_zptr, %r_smem, %r_zoff;\n    st.shared.v4.u32 [%r_zptr], {%r_z, %r_z, %r_z, %r_z};\n    st.shared.v4.u32 [%r_zptr + 4096], {%r_z, %r_z, %r_z, %r_z};\n    bar.sync 0;\n\n    setp.eq.u64 %p_zero, %rd_size, 0;\n    @%p_zero bra L_REDUCE_CTA;\n\n"
+
+text p_loop_hdr_sm100a "    and.b64 %rd_align, %rd_data, 31;\n    setp.ne.u64 %p_unal, %rd_align, 0;\n    @%p_unal bra L_SCALAR_ALL;\n\n    shr.u64 %rd_nchunks, %rd_size, 10;\n    shl.b32 %r_gwarp, %r_ctaid, 3;\n    add.u32 %r_gwarp, %r_gwarp, %r_warp;\n    shl.b32 %r_twarp, %r_nctaid, 3;\n    cvt.u64.u32 %rd_wchunk, %r_gwarp;\n    cvt.u64.u32 %rd_stride, %r_twarp;\n\n    setp.ge.u64 %p_loop, %rd_wchunk, %rd_nchunks;\n    @%p_loop bra L_TAIL;\n\nL_VEC_LOOP:\n    shl.b64 %rd_off, %rd_wchunk, 10;\n    shl.b32 %r_boff, %r_lane, 5;\n    cvt.u64.u32 %rd_t0, %r_boff;\n    add.u64 %rd_off, %rd_off, %rd_t0;\n    add.u64 %rd_ptr, %rd_data, %rd_off;\n    ld.global.nc.L1::evict_first.v8.b32 {%r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7}, [%rd_ptr];\n\n    and.b32 %r_b0, %r_w0, 255;\n    bfe.u32 %r_b1, %r_w0, 8, 8;\n    setp.eq.u32 %p_unif, %r_b0, %r_b1;\n    vote.sync.ballot.b32 %r_ballot, %p_unif, 0xffffffff;\n    popc.b32 %r_npairs, %r_ballot;\n    setp.ge.u32 %p_hi, %r_npairs, 3;\n    @%p_hi bra L_HI_CONT;\n\n"
+
+text p_loop_hdr_sm80 "    and.b64 %rd_align, %rd_data, 15;\n    setp.ne.u64 %p_unal, %rd_align, 0;\n    @%p_unal bra L_SCALAR_ALL;\n\n    shr.u64 %rd_nchunks, %rd_size, 9;\n    shl.b32 %r_gwarp, %r_ctaid, 3;\n    add.u32 %r_gwarp, %r_gwarp, %r_warp;\n    shl.b32 %r_twarp, %r_nctaid, 3;\n    cvt.u64.u32 %rd_wchunk, %r_gwarp;\n    cvt.u64.u32 %rd_stride, %r_twarp;\n\n    setp.ge.u64 %p_loop, %rd_wchunk, %rd_nchunks;\n    @%p_loop bra L_TAIL;\n\nL_VEC_LOOP:\n    shl.b64 %rd_off, %rd_wchunk, 9;\n    shl.b32 %r_boff, %r_lane, 4;\n    cvt.u64.u32 %rd_t0, %r_boff;\n    add.u64 %rd_off, %rd_off, %rd_t0;\n    add.u64 %rd_ptr, %rd_data, %rd_off;\n    ld.global.nc.v4.b32 {%r_w0, %r_w1, %r_w2, %r_w3}, [%rd_ptr];\n\n    and.b32 %r_b0, %r_w0, 255;\n    bfe.u32 %r_b1, %r_w0, 8, 8;\n    setp.eq.u32 %p_unif, %r_b0, %r_b1;\n    vote.sync.ballot.b32 %r_ballot, %p_unif, 0xffffffff;\n    popc.b32 %r_npairs, %r_ballot;\n    setp.ge.u32 %p_hi, %r_npairs, 3;\n    @%p_hi bra L_HI_CONT;\n\n"
+
+text p_low_w0_reuse "    mad.lo.u32 %r_addr, %r_b0, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n    mad.lo.u32 %r_addr, %r_b1, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n    bfe.u32 %r_b, %r_w0, 16, 8;\n    mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n    shr.u32 %r_b, %r_w0, 24;\n    mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n"
+
+text p_low_a "    and.b32 %r_b, %r_w"
+text p_low_b ", 255;\n    mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n    bfe.u32 %r_b, %r_w"
+text p_low_c ", 8, 8;\n    mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n    bfe.u32 %r_b, %r_w"
+text p_low_d ", 16, 8;\n    mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n    shr.u32 %r_b, %r_w"
+text p_low_e ", 24;\n    mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n"
+
+text p_bra_next "    bra L_VEC_NEXT;\n\nL_HI_CONT:\n"
+
+text p_hi_a "    and.b32 %r_b0, %r_w"
+text p_hi_b ", 255;\n    mul.lo.u32 %r_rep, %r_b0, 16843009;\n    setp.eq.u32 %p_unif, %r_w"
+text p_hi_c ", %r_rep;\n    setp.ne.u32 %p_nunif, %r_w"
+text p_hi_d ", %r_rep;\n    vote.sync.ballot.b32 %r_um, %p_unif, 0xffffffff;\n    match.any.sync.b32 %r_m, %r_b0, 0xffffffff;\n    bfind.u32 %r_ldr, %r_m;\n    setp.eq.u32 %p_ldr, %r_lane, %r_ldr;\n    @%p_ldr popc.b32 %r_cnt, %r_m;\n    @%p_ldr and.b32 %r_mu, %r_m, %r_um;\n    @%p_ldr popc.b32 %r_cntu, %r_mu;\n    @%p_ldr mad.lo.u32 %r_cnt, %r_cntu, 3, %r_cnt;\n    @%p_ldr mad.lo.u32 %r_addr, %r_b0, 4, %r_wbase;\n    @%p_ldr red.shared.add.u32 [%r_addr], %r_cnt;\n    setp.eq.u32 %p_allu, %r_um, 0xffffffff;\n    @%p_allu bra L_HW"
+text p_hi_e "_DONE;\n    bfe.u32 %r_b, %r_w"
+text p_hi_f ", 8, 8;\n    selp.u32 %r_key, %r_c256, %r_b, %p_unif;\n    match.any.sync.b32 %r_m, %r_key, 0xffffffff;\n    bfind.u32 %r_ldr, %r_m;\n    setp.eq.and.u32 %p_ldr, %r_lane, %r_ldr, %p_nunif;\n    @%p_ldr popc.b32 %r_cnt, %r_m;\n    @%p_ldr mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    @%p_ldr red.shared.add.u32 [%r_addr], %r_cnt;\n    bfe.u32 %r_b, %r_w"
+text p_hi_g ", 16, 8;\n    selp.u32 %r_key, %r_c256, %r_b, %p_unif;\n    match.any.sync.b32 %r_m, %r_key, 0xffffffff;\n    bfind.u32 %r_ldr, %r_m;\n    setp.eq.and.u32 %p_ldr, %r_lane, %r_ldr, %p_nunif;\n    @%p_ldr popc.b32 %r_cnt, %r_m;\n    @%p_ldr mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    @%p_ldr red.shared.add.u32 [%r_addr], %r_cnt;\n    shr.u32 %r_b, %r_w"
+text p_hi_h ", 24;\n    selp.u32 %r_key, %r_c256, %r_b, %p_unif;\n    match.any.sync.b32 %r_m, %r_key, 0xffffffff;\n    bfind.u32 %r_ldr, %r_m;\n    setp.eq.and.u32 %p_ldr, %r_lane, %r_ldr, %p_nunif;\n    @%p_ldr popc.b32 %r_cnt, %r_m;\n    @%p_ldr mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    @%p_ldr red.shared.add.u32 [%r_addr], %r_cnt;\nL_HW"
+text p_hi_i "_DONE:\n"
+
+text p_vec_next "L_VEC_NEXT:\n    add.u64 %rd_wchunk, %rd_wchunk, %rd_stride;\n    setp.lt.u64 %p_loop, %rd_wchunk, %rd_nchunks;\n    @%p_loop bra L_VEC_LOOP;\n\nL_TAIL:\n    setp.ne.u32 %p_cta0, %r_ctaid, 0;\n    @%p_cta0 bra L_REDUCE_CTA;\n"
+
+text p_tshift_sm100a "    shl.b64 %rd_tstart, %rd_nchunks, 10;\n"
+text p_tshift_sm80 "    shl.b64 %rd_tstart, %rd_nchunks, 9;\n"
+
+text p_tail_body "    cvt.u64.u32 %rd_t0, %r_tid;\n    add.u64 %rd_i, %rd_tstart, %rd_t0;\n    setp.ge.u64 %p_tail, %rd_i, %rd_size;\n    @%p_tail bra L_REDUCE_CTA;\nL_TAIL_LOOP:\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.nc.u8 %r_b, [%rd_ptr];\n    mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n    add.u64 %rd_i, %rd_i, 256;\n    setp.lt.u64 %p_tail, %rd_i, %rd_size;\n    @%p_tail bra L_TAIL_LOOP;\n    bra L_REDUCE_CTA;\n\nL_SCALAR_ALL:\n    shl.b32 %r_boff, %r_ctaid, 8;\n    add.u32 %r_boff, %r_boff, %r_tid;\n    cvt.u64.u32 %rd_i, %r_boff;\n    shl.b32 %r_ooff, %r_nctaid, 8;\n    cvt.u64.u32 %rd_gstride, %r_ooff;\n    setp.ge.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_REDUCE_CTA;\nL_SCALAR_LOOP:\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.nc.u8 %r_b, [%rd_ptr];\n    mad.lo.u32 %r_addr, %r_b, 4, %r_wbase;\n    red.shared.add.u32 [%r_addr], %r_one;\n    add.u64 %rd_i, %rd_i, %rd_gstride;\n    setp.lt.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_SCALAR_LOOP;\n\n"
+
+text p_epilogue_a "L_REDUCE_CTA:\n    bar.sync 0;\n    shl.b32 %r_boff, %r_tid, 2;\n    add.u32 %r_sbase, %r_smem, %r_boff;\n    ld.shared.u32 %r_s0, [%r_sbase + 0];\n    ld.shared.u32 %r_s1, [%r_sbase + 1024];\n    ld.shared.u32 %r_s2, [%r_sbase + 2048];\n    ld.shared.u32 %r_s3, [%r_sbase + 3072];\n    add.u32 %r_s0, %r_s0, %r_s1;\n    add.u32 %r_s2, %r_s2, %r_s3;\n    add.u32 %r_s0, %r_s0, %r_s2;\n    ld.shared.u32 %r_s4, [%r_sbase + 4096];\n    ld.shared.u32 %r_s5, [%r_sbase + 5120];\n    ld.shared.u32 %r_s6, [%r_sbase + 6144];\n    ld.shared.u32 %r_s7, [%r_sbase + 7168];\n    add.u32 %r_s4, %r_s4, %r_s5;\n    add.u32 %r_s6, %r_s6, %r_s7;\n    add.u32 %r_s4, %r_s4, %r_s6;\n    add.u32 %r_sum, %r_s0, %r_s4;\n\n    setp.eq.u32 %p_one, %r_nctaid, 1;\n    @%p_one bra L_SINGLE_CTA_OUT;\n\n    shl.b32 %r_ooff, %r_ctaid, 10;\n    add.u32 %r_ooff, %r_ooff, %r_boff;\n    cvt.u64.u32 %rd_pptr, %r_ooff;\n    add.u64 %rd_pptr, %rd_part, %rd_pptr;\n    st.global.cg.u32 [%rd_pptr], %r_sum;\n    fence.acq_rel.gpu;\n    bar.sync 0;\n\n    setp.ne.u32 %p_t0, %r_tid, 0;\n    @%p_t0 bra L_WAIT_LAST;\n    atom.acq_rel.gpu.global.add.u32 %r_old, [%rd_tkt], %r_one;\n    sub.u32 %r_n1, %r_nctaid, 1;\n    setp.eq.u32 %p_last, %r_old, %r_n1;\n    selp.u32 %r_islast, 1, 0, %p_last;\n    st.shared.u32 [%r_smem], %r_islast;\n    @%p_last st.global.cg.u32 [%rd_tkt], %r_z;\n\n"
+
+text p_epilogue_b "L_WAIT_LAST:\n    bar.sync 0;\n    ld.shared.u32 %r_islast, [%r_smem];\n    setp.eq.u32 %p_last, %r_islast, 0;\n    @%p_last bra L_EXIT;\n\n    fence.acq_rel.gpu;\n    mov.u64 %rd_sum, 0;\n    mov.u32 %r_c, 0;\n    cvt.u64.u32 %rd_pptr, %r_boff;\n    add.u64 %rd_pptr, %rd_part, %rd_pptr;\n\nL_FIN_U4_CHK:\n    add.u32 %r_c4, %r_c, 4;\n    setp.gt.u32 %p_u4, %r_c4, %r_nctaid;\n    @%p_u4 bra L_FIN_REM_CHK;\n    ld.global.cg.u32 %r_s0, [%rd_pptr + 0];\n    ld.global.cg.u32 %r_s1, [%rd_pptr + 1024];\n    ld.global.cg.u32 %r_s2, [%rd_pptr + 2048];\n    ld.global.cg.u32 %r_s3, [%rd_pptr + 3072];\n    cvt.u64.u32 %rd_t0, %r_s0;\n    cvt.u64.u32 %rd_t1, %r_s1;\n    cvt.u64.u32 %rd_t2, %r_s2;\n    cvt.u64.u32 %rd_t3, %r_s3;\n    add.u64 %rd_t0, %rd_t0, %rd_t1;\n    add.u64 %rd_t2, %rd_t2, %rd_t3;\n    add.u64 %rd_t0, %rd_t0, %rd_t2;\n    add.u64 %rd_sum, %rd_sum, %rd_t0;\n    add.u64 %rd_pptr, %rd_pptr, 4096;\n    add.u32 %r_c, %r_c, 4;\n    bra L_FIN_U4_CHK;\n\nL_FIN_REM_CHK:\n    setp.ge.u32 %p_rem, %r_c, %r_nctaid;\n    @%p_rem bra L_STORE_OUT;\n    ld.global.cg.u32 %r_s0, [%rd_pptr];\n    cvt.u64.u32 %rd_t0, %r_s0;\n    add.u64 %rd_sum, %rd_sum, %rd_t0;\n    add.u64 %rd_pptr, %rd_pptr, 1024;\n    add.u32 %r_c, %r_c, 1;\n    bra L_FIN_REM_CHK;\n\nL_SINGLE_CTA_OUT:\n    cvt.u64.u32 %rd_sum, %r_sum;\n\nL_STORE_OUT:\n    shl.b32 %r_ooff, %r_tid, 3;\n    cvt.u64.u32 %rd_optr, %r_ooff;\n    add.u64 %rd_optr, %rd_out, %rd_optr;\n    st.global.u64 [%rd_optr], %rd_sum;\n\nL_EXIT:\n    ret;\n}\n"
+
+text d_0 "0"
+text d_1 "1"
+text d_2 "2"
+text d_3 "3"
+text d_4 "4"
+text d_5 "5"
+text d_6 "6"
+text d_7 "7"
+
+note ============================================================
+note Python Submission Wrapper Strings (Zero-Dispatch cuLaunchKernel)
+note ============================================================
+
+text py_hdr "# Auto-generated by Pure Seeded OM-2 (omega_histogram.om)\n# Zero-GCC, Zero-C++, Zero-Memset, Zero-PyTorch-Dispatch cuLaunchKernel submission\nimport ctypes\nimport torch\nfrom task import input_t, output_t\n\nPTX_SM100A = \"\"\"\n"
+
+text py_mid "\"\"\"\n\nPTX_SM80 = \"\"\"\n"
+
+text py_body_a "\"\"\"\n\n_MAX_CTAS = 512\n_LIBCUDA = None\n_cuModuleLoadDataEx = None\n_cuModuleGetFunction = None\n_cuLaunchKernel = None\n_STATE = {}\n_KEEPALIVE = {}\n_GET_RAW_STREAM = getattr(torch._C, '_cuda_getCurrentRawStream', None)\n\n\ndef _load_libcuda():\n    global _LIBCUDA, _cuModuleLoadDataEx, _cuModuleGetFunction, _cuLaunchKernel\n    if _LIBCUDA is not None:\n        return\n    for name in ('libcuda.so.1', 'libcuda.so'):\n        try:\n            _LIBCUDA = ctypes.CDLL(name)\n            break\n        except OSError:\n            continue\n    if _LIBCUDA is None:\n        raise RuntimeError('Failed to load libcuda.so')\n    _cuModuleLoadDataEx = _LIBCUDA.cuModuleLoadDataEx\n    _cuModuleLoadDataEx.argtypes = [\n        ctypes.POINTER(ctypes.c_void_p),\n        ctypes.c_void_p,\n        ctypes.c_uint,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n    ]\n    _cuModuleLoadDataEx.restype = ctypes.c_int\n    _cuModuleGetFunction = _LIBCUDA.cuModuleGetFunction\n    _cuModuleGetFunction.argtypes = [\n        ctypes.POINTER(ctypes.c_void_p),\n        ctypes.c_void_p,\n        ctypes.c_char_p,\n    ]\n    _cuModuleGetFunction.restype = ctypes.c_int\n    _cuLaunchKernel = _LIBCUDA.cuLaunchKernel\n    _cuLaunchKernel.argtypes = [\n        ctypes.c_void_p,\n        ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,\n        ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,\n        ctypes.c_uint,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n    ]\n    _cuLaunchKernel.restype = ctypes.c_int\n\n\n"
+
+text py_body_b "def _load_ptx_fn(ptx_str, fn_name):\n    mod = ctypes.c_void_p()\n    ptx_bytes = ptx_str.encode('ascii') + b'\\0'\n    err_buf = ctypes.create_string_buffer(4096)\n    # CU_JIT_ERROR_LOG_BUFFER = 5, CU_JIT_ERROR_LOG_BUFFER_SIZE_BYTES = 6\n    opts = (ctypes.c_uint * 2)(5, 6)\n    vals = (ctypes.c_void_p * 2)(ctypes.addressof(err_buf), ctypes.c_void_p(4096))\n    rc = _cuModuleLoadDataEx(ctypes.byref(mod), ptx_bytes, 2, opts, vals)\n    if rc != 0:\n        return None, None, f'rc={rc} log={err_buf.value.decode(\"ascii\", errors=\"replace\")}'\n    fn = ctypes.c_void_p()\n    rc2 = _cuModuleGetFunction(ctypes.byref(fn), mod, fn_name)\n    if rc2 != 0:\n        return None, None, f'cuModuleGetFunction rc={rc2}'\n    return mod, fn, ''\n\n\ndef _init_device(dev_idx):\n    _load_libcuda()\n    torch.cuda.set_device(dev_idx)\n    dev_str = f'cuda:{dev_idx}'\n    partials = torch.empty((_MAX_CTAS, 256), dtype=torch.int32, device=dev_str)\n    ticket = torch.zeros((1,), dtype=torch.int32, device=dev_str)\n    torch.cuda.synchronize(dev_idx)\n    props = torch.cuda.get_device_properties(dev_idx)\n    sm_count = int(props.multi_processor_count)\n    major, minor = torch.cuda.get_device_capability(dev_idx)\n    use_sm100 = (major == 10 and minor == 0)\n    mod = None\n    fn = None\n    if use_sm100:\n        mod, fn, _err = _load_ptx_fn(PTX_SM100A, b'omega_histogram_sm100a')\n        if fn is None:\n            use_sm100 = False\n    if fn is None:\n        mod, fn, err = _load_ptx_fn(PTX_SM80, b'omega_histogram_sm80')\n        if fn is None:\n            raise RuntimeError(f'PTX load failed: {err}')\n    a_data = ctypes.c_uint64(0)\n    a_out = ctypes.c_uint64(0)\n    a_part = ctypes.c_uint64(partials.data_ptr())\n    a_tkt = ctypes.c_uint64(ticket.data_ptr())\n    a_size = ctypes.c_uint64(0)\n    arg_ptrs = (ctypes.c_void_p * 5)(\n        ctypes.addressof(a_data),\n        ctypes.addressof(a_out),\n        ctypes.addressof(a_part),\n        ctypes.addressof(a_tkt),\n        ctypes.addressof(a_size),\n    )\n    st = (fn, arg_ptrs, a_data, a_out, a_size, sm_count, use_sm100)\n    _STATE[dev_idx] = st\n    _KEEPALIVE[dev_idx] = (mod, partials, ticket, a_part, a_tkt)\n    return st\n\n\n"
+
+text py_body_c "if torch.cuda.is_available():\n    try:\n        _init_device(torch.cuda.current_device())\n    except Exception:\n        pass\n\n\ndef custom_kernel(data: input_t) -> output_t:\n    inp, obuf = data\n    if not inp.is_contiguous():\n        inp = inp.contiguous()\n    if not obuf.is_contiguous():\n        obuf = obuf.contiguous()\n    dev_idx = inp.device.index\n    st = _STATE.get(dev_idx)\n    if st is None:\n        st = _init_device(dev_idx)\n    fn, arg_ptrs, a_data, a_out, a_size, sm_count, use_sm100 = st\n    n = inp.numel()\n    a_data.value = inp.data_ptr()\n    a_out.value = obuf.data_ptr()\n    a_size.value = n\n    if n == 0:\n        gx = 1\n    elif use_sm100:\n        needed = (n + 8191) >> 13\n        cap = (sm_count << 1) if n >= (sm_count << 15) else sm_count\n        if cap > _MAX_CTAS:\n            cap = _MAX_CTAS\n        gx = needed if needed < cap else cap\n        if gx < 1:\n            gx = 1\n    else:\n        needed = (n + 4095) >> 12\n        cap = (sm_count << 1) if n >= (sm_count << 14) else sm_count\n        if cap > _MAX_CTAS:\n            cap = _MAX_CTAS\n        gx = needed if needed < cap else cap\n        if gx < 1:\n            gx = 1\n    if _GET_RAW_STREAM is not None:\n        stream = _GET_RAW_STREAM(dev_idx)\n    else:\n        stream = torch.cuda.current_stream(dev_idx).cuda_stream\n    rc = _cuLaunchKernel(fn, gx, 1, 1, 256, 1, 1, 0, stream, arg_ptrs, None)\n    if rc != 0:\n        raise RuntimeError(f'cuLaunchKernel failed: rc={rc}')\n    return obuf\n"
+
+note ============================================================
+note Output and Argument Helpers
+note ============================================================
+
+fn emit_str s view uchar * to void
+  n = len s
+  off = ulong 0
+  while lt off n bound 1000000
+    rem_n = sub n off
+    k = write int 1 s off rem_n
+    if le k long 0
+      exit int 2
+    end
+    off = add off ulong k
+  end
+  ret
+end
+
+fn emit_digit d uint to void
+  if eq d uint 0
+    emit_str view d_0
+    ret
+  end
+  if eq d uint 1
+    emit_str view d_1
+    ret
+  end
+  if eq d uint 2
+    emit_str view d_2
+    ret
+  end
+  if eq d uint 3
+    emit_str view d_3
+    ret
+  end
+  if eq d uint 4
+    emit_str view d_4
+    ret
+  end
+  if eq d uint 5
+    emit_str view d_5
+    ret
+  end
+  if eq d uint 6
+    emit_str view d_6
+    ret
+  end
+  emit_str view d_7
+  ret
+end
+
+fn emit_low_word d uint to void
+  emit_str view p_low_a
+  emit_digit d
+  emit_str view p_low_b
+  emit_digit d
+  emit_str view p_low_c
+  emit_digit d
+  emit_str view p_low_d
+  emit_digit d
+  emit_str view p_low_e
+  ret
+end
+
+fn emit_hi_word d uint to void
+  emit_str view p_hi_a
+  emit_digit d
+  emit_str view p_hi_b
+  emit_digit d
+  emit_str view p_hi_c
+  emit_digit d
+  emit_str view p_hi_d
+  emit_digit d
+  emit_str view p_hi_e
+  emit_digit d
+  emit_str view p_hi_f
+  emit_digit d
+  emit_str view p_hi_g
+  emit_digit d
+  emit_str view p_hi_h
+  emit_digit d
+  emit_str view p_hi_i
+  ret
+end
+
+fn emit_ptx_sm100a to void
+  emit_str view p_hdr_sm100a
+  emit_str view p_decls
+  emit_str view p_prologue
+  emit_str view p_loop_hdr_sm100a
+  emit_str view p_low_w0_reuse
+  w = uint 1
+  while lt w uint 8 bound 8
+    emit_low_word w
+    w = add w uint 1
+  end
+  emit_str view p_bra_next
+  h = uint 0
+  while lt h uint 8 bound 8
+    emit_hi_word h
+    h = add h uint 1
+  end
+  emit_str view p_vec_next
+  emit_str view p_tshift_sm100a
+  emit_str view p_tail_body
+  emit_str view p_epilogue_a
+  emit_str view p_epilogue_b
+  ret
+end
+
+fn emit_ptx_sm80 to void
+  emit_str view p_hdr_sm80
+  emit_str view p_decls
+  emit_str view p_prologue
+  emit_str view p_loop_hdr_sm80
+  emit_str view p_low_w0_reuse
+  w = uint 1
+  while lt w uint 4 bound 4
+    emit_low_word w
+    w = add w uint 1
+  end
+  emit_str view p_bra_next
+  h = uint 0
+  while lt h uint 4 bound 4
+    emit_hi_word h
+    h = add h uint 1
+  end
+  emit_str view p_vec_next
+  emit_str view p_tshift_sm80
+  emit_str view p_tail_body
+  emit_str view p_epilogue_a
+  emit_str view p_epilogue_b
+  ret
+end
+
+fn emit_submission to void
+  emit_str view py_hdr
+  emit_ptx_sm100a
+  emit_str view py_mid
+  emit_ptx_sm80
+  emit_str view py_body_a
+  emit_str view py_body_b
+  emit_str view py_body_c
+  ret
+end
+
+fn arg_eq alen ulong pat view uchar * to bool
+  plen = len pat
+  if ne alen plen
+    ret false
+  end
+  i = ulong 0
+  while lt i plen bound 128
+    a = get g_arg i
+    b = get pat i
+    if ne a b
+      ret false
+    end
+    i = add i ulong 1
+  end
+  ret true
+end
+
+note ============================================================
+note Exact Algorithm Simulator & Verifier (Selftest Suite)
+note ============================================================
+
+fn popc32 x uint to uint
+  v = x
+  c = uint 0
+  i = uint 0
+  while lt i uint 32 bound 32
+    bit = and v uint 1
+    c = add c bit
+    v = shr v uint 1
+    i = add i uint 1
+  end
+  ret c
+end
+
+fn bfind32 x uint to uint
+  res = uint 0
+  i = uint 0
+  while lt i uint 32 bound 32
+    sh = shr x i
+    if ne and sh uint 1 uint 0
+      res = i
+    end
+    i = add i uint 1
+  end
+  ret res
+end
+
+fn fill_data n ulong pct uint evil uchar seed ulong to void
+  st = seed
+  i = ulong 0
+  while lt i n bound 100000
+    st = add mul st ulong 6364136223846793005 ulong 1442695040888963407
+    rv = uchar and shr st ulong 56 ulong 255
+    st = add mul st ulong 6364136223846793005 ulong 1442695040888963407
+    rp = uint rem shr st ulong 32 ulong 100
+    if lt rp pct
+      put g_data i evil
+    else
+      put g_data i rv
+    end
+    i = add i ulong 1
+  end
+  ret
+end
+
+fn ref_histogram n ulong to void
+  b = ulong 0
+  while lt b ulong 256 bound 256
+    put g_ref b ulong 0
+    b = add b ulong 1
+  end
+  i = ulong 0
+  while lt i n bound 100000
+    v = ulong get g_data i
+    old = get g_ref v
+    put g_ref v add old ulong 1
+    i = add i ulong 1
+  end
+  ret
+end
+
+fn dirty_output magic ulong to void
+  b = ulong 0
+  while lt b ulong 256 bound 256
+    put g_out b add magic mul b ulong 17
+    b = add b ulong 1
+  end
+  ret
+end
+
+fn load_u32_le off ulong to uint
+  b0 = uint get g_data off
+  b1 = uint get g_data add off ulong 1
+  b2 = uint get g_data add off ulong 2
+  b3 = uint get g_data add off ulong 3
+  r = or b0 shl b1 uint 8
+  r = or r shl b2 uint 16
+  r = or r shl b3 uint 24
+  ret r
+end
+
+fn sim_hi_calc_um to uint
+  um = uint 0
+  lane = uint 0
+  while lt lane uint 32 bound 32
+    w = get g_wbytes ulong lane
+    b0 = and w uint 255
+    rep = mul b0 uint 16843009
+    if eq w rep
+      um = or um shl uint 1 lane
+    end
+    lane = add lane uint 1
+  end
+  ret um
+end
+
+fn sim_match_b0 b0 uint to uint
+  m = uint 0
+  j = uint 0
+  while lt j uint 32 bound 32
+    wj = get g_wbytes ulong j
+    if eq and wj uint 255 b0
+      m = or m shl uint 1 j
+    end
+    j = add j uint 1
+  end
+  ret m
+end
+
+fn sim_hi_byte0 wbase ulong um uint to void
+  lane = uint 0
+  while lt lane uint 32 bound 32
+    w = get g_wbytes ulong lane
+    b0 = and w uint 255
+    m = sim_match_b0 b0
+    ldr = bfind32 m
+    if eq lane ldr
+      c1 = popc32 m
+      c2 = popc32 and m um
+      cnt = add c1 mul uint 3 c2
+      idx = add wbase ulong b0
+      put g_smem idx add get g_smem idx cnt
+    end
+    lane = add lane uint 1
+  end
+  ret
+end
+
+fn sim_match_wmask key uint to uint
+  m = uint 0
+  j = uint 0
+  while lt j uint 32 bound 32
+    if eq get g_wmask ulong j key
+      m = or m shl uint 1 j
+    end
+    j = add j uint 1
+  end
+  ret m
+end
+
+fn sim_fill_wmask um uint sh uint to void
+  lane = uint 0
+  while lt lane uint 32 bound 32
+    is_u = ne and shr um lane uint 1 uint 0
+    if is_u
+      put g_wmask ulong lane uint 256
+    else
+      w = get g_wbytes ulong lane
+      put g_wmask ulong lane and shr w sh uint 255
+    end
+    lane = add lane uint 1
+  end
+  ret
+end
+
+fn sim_reduce_wmask wbase ulong to void
+  lane = uint 0
+  while lt lane uint 32 bound 32
+    key = get g_wmask ulong lane
+    if lt key uint 256
+      m = sim_match_wmask key
+      ldr = bfind32 m
+      if eq lane ldr
+        cnt = popc32 m
+        idx = add wbase ulong key
+        put g_smem idx add get g_smem idx cnt
+      end
+    end
+    lane = add lane uint 1
+  end
+  ret
+end
+
+fn sim_hi_bpos wbase ulong um uint bpos uint to void
+  sh = mul bpos uint 8
+  sim_fill_wmask um sh
+  sim_reduce_wmask wbase
+  ret
+end
+
+fn sim_warp_hi_word wbase ulong to void
+  um = sim_hi_calc_um
+  sim_hi_byte0 wbase um
+  if eq um uint 0xffffffff
+    ret
+  end
+  bpos = uint 1
+  while lt bpos uint 4 bound 4
+    sim_hi_bpos wbase um bpos
+    bpos = add bpos uint 1
+  end
+  ret
+end
+
+fn sim_count_pairs base_off ulong to uint
+  npairs = uint 0
+  lane = uint 0
+  while lt lane uint 32 bound 32
+    off = add base_off ulong mul lane uint 32
+    w0 = load_u32_le off
+    b0 = and w0 uint 255
+    b1 = and shr w0 uint 8 uint 255
+    if eq b0 b1
+      npairs = add npairs uint 1
+    end
+    lane = add lane uint 1
+  end
+  ret npairs
+end
+
+fn sim_chunk_low base_off ulong wbase ulong to void
+  lane = uint 0
+  while lt lane uint 32 bound 32
+    off = add base_off ulong mul lane uint 32
+    bi = ulong 0
+    while lt bi ulong 32 bound 32
+      bv = ulong get g_data add off bi
+      idx = add wbase bv
+      put g_smem idx add get g_smem idx uint 1
+      bi = add bi ulong 1
+    end
+    lane = add lane uint 1
+  end
+  ret
+end
+
+fn sim_load_word_lanes base_off ulong wk ulong to void
+  lane = uint 0
+  while lt lane uint 32 bound 32
+    off = add add base_off ulong mul lane uint 32 mul wk ulong 4
+    put g_wbytes ulong lane load_u32_le off
+    lane = add lane uint 1
+  end
+  ret
+end
+
+fn sim_chunk_hi base_off ulong wbase ulong to void
+  wk = ulong 0
+  while lt wk ulong 8 bound 8
+    sim_load_word_lanes base_off wk
+    sim_warp_hi_word wbase
+    wk = add wk ulong 1
+  end
+  ret
+end
+
+fn sim_warp_chunk chunk ulong warp_id ulong to void
+  wbase = mul warp_id ulong 256
+  base_off = shl chunk ulong 10
+  npairs = sim_count_pairs base_off
+  if lt npairs uint 3
+    sim_chunk_low base_off wbase
+    ret
+  end
+  sim_chunk_hi base_off wbase
+  ret
+end
+
+fn sim_clear_smem to void
+  si = ulong 0
+  while lt si ulong 2048 bound 2048
+    put g_smem si uint 0
+    si = add si ulong 1
+  end
+  ret
+end
+
+fn sim_cta_tail n ulong nchunks ulong to void
+  ti = shl nchunks ulong 10
+  while lt ti n bound 1024
+    bv = ulong get g_data ti
+    put g_smem bv add get g_smem bv uint 1
+    ti = add ti ulong 1
+  end
+  ret
+end
+
+fn sim_cta_work cta ulong n ulong nctas ulong to void
+  nchunks = shr n ulong 10
+  twarps = mul nctas ulong 8
+  wid = ulong 0
+  while lt wid ulong 8 bound 8
+    wc = add mul cta ulong 8 wid
+    while lt wc nchunks bound 1024
+      sim_warp_chunk wc wid
+      wc = add wc twarps
+    end
+    wid = add wid ulong 1
+  end
+  if eq cta ulong 0
+    sim_cta_tail n nchunks
+  end
+  ret
+end
+
+fn sim_cta_reduce cta ulong nctas ulong to void
+  b = ulong 0
+  while lt b ulong 256 bound 256
+    s = uint 0
+    wid = ulong 0
+    while lt wid ulong 8 bound 8
+      s = add s get g_smem add mul wid ulong 256 b
+      wid = add wid ulong 1
+    end
+    if eq nctas ulong 1
+      put g_out b ulong s
+    else
+      put g_partials add mul cta ulong 256 b s
+    end
+    b = add b ulong 1
+  end
+  ret
+end
+
+fn sim_finalize nctas ulong to void
+  put g_ticket ulong 0 uint 0
+  b = ulong 0
+  while lt b ulong 256 bound 256
+    acc = ulong 0
+    c = ulong 0
+    while lt c nctas bound 64
+      pv = get g_partials add mul c ulong 256 b
+      acc = add acc ulong pv
+      c = add c ulong 1
+    end
+    put g_out b acc
+    b = add b ulong 1
+  end
+  ret
+end
+
+fn sim_kernel n ulong nctas ulong to void
+  cta = ulong 0
+  while lt cta nctas bound 64
+    sim_clear_smem
+    if gt n ulong 0
+      sim_cta_work cta n nctas
+    end
+    sim_cta_reduce cta nctas
+    if gt nctas ulong 1
+      old_t = get g_ticket ulong 0
+      put g_ticket ulong 0 add old_t uint 1
+      if eq ulong old_t sub nctas ulong 1
+        sim_finalize nctas
+      end
+    end
+    cta = add cta ulong 1
+  end
+  ret
+end
+
+fn check_exact n ulong to bool
+  total = ulong 0
+  b = ulong 0
+  while lt b ulong 256 bound 256
+    r = get g_ref b
+    o = get g_out b
+    if ne r o
+      ret false
+    end
+    total = add total o
+    b = add b ulong 1
+  end
+  if ne total n
+    ret false
+  end
+  if ne get g_ticket ulong 0 uint 0
+    ret false
+  end
+  ret true
+end
+
+fn run_case n ulong pct uint evil uchar seed ulong nctas ulong to bool
+  fill_data n pct evil seed
+  ref_histogram n
+  dirty_output ulong 99991
+  sim_kernel n nctas
+  ret check_exact n
+end
+
+fn run_odd_tails to bool
+  if not run_case ulong 0 uint 10 uchar 5 ulong 101 ulong 4
+    ret false
+  end
+  if not run_case ulong 1 uint 10 uchar 5 ulong 102 ulong 1
+    ret false
+  end
+  if not run_case ulong 7 uint 50 uchar 99 ulong 103 ulong 2
+    ret false
+  end
+  if not run_case ulong 15 uint 90 uchar 77 ulong 104 ulong 3
+    ret false
+  end
+  if not run_case ulong 16 uint 40 uchar 12 ulong 105 ulong 4
+    ret false
+  end
+  if not run_case ulong 17 uint 90 uchar 255 ulong 106 ulong 4
+    ret false
+  end
+  if not run_case ulong 31 uint 0 uchar 0 ulong 107 ulong 2
+    ret false
+  end
+  if not run_case ulong 32 uint 100 uchar 128 ulong 108 ulong 5
+    ret false
+  end
+  if not run_case ulong 33 uint 50 uchar 1 ulong 109 ulong 5
+    ret false
+  end
+  if not run_case ulong 511 uint 90 uchar 200 ulong 110 ulong 4
+    ret false
+  end
+  if not run_case ulong 513 uint 40 uchar 33 ulong 111 ulong 4
+    ret false
+  end
+  if not run_case ulong 1023 uint 90 uchar 88 ulong 112 ulong 4
+    ret false
+  end
+  if not run_case ulong 1025 uint 90 uchar 88 ulong 113 ulong 4
+    ret false
+  end
+  if not run_case ulong 4099 uint 60 uchar 19 ulong 114 ulong 8
+    ret false
+  end
+  ret true
+end
+
+fn run_selftest to int
+  emit_str view s_pass_hdr
+  put g_ticket ulong 0 uint 0
+
+  if not run_case ulong 65536 uint 0 uchar 0 ulong 1001 ulong 8
+    emit_str view s_fail_msg
+    ret int 1
+  end
+  emit_str view s_t1_ok
+
+  if not run_case ulong 65536 uint 10 uchar 137 ulong 6252 ulong 8
+    emit_str view s_fail_msg
+    ret int 1
+  end
+  emit_str view s_t2_ok
+
+  if not run_case ulong 65536 uint 40 uchar 42 ulong 3411 ulong 8
+    emit_str view s_fail_msg
+    ret int 1
+  end
+  emit_str view s_t3_ok
+
+  if not run_case ulong 65536 uint 90 uchar 200 ulong 8753 ulong 8
+    emit_str view s_fail_msg
+    ret int 1
+  end
+  emit_str view s_t4_ok
+
+  if not run_case ulong 32768 uint 100 uchar 7 ulong 9999 ulong 4
+    emit_str view s_fail_msg
+    ret int 1
+  end
+  emit_str view s_t5_ok
+
+  if not run_odd_tails
+    emit_str view s_fail_msg
+    ret int 1
+  end
+  emit_str view s_t6_ok
+
+  note Repeated-call idempotency on dirty output without zeroing
+  rep_i = uint 0
+  while lt rep_i uint 3 bound 3
+    if not run_case ulong 8192 uint 90 uchar 123 add ulong 7000 ulong rep_i ulong 6
+      emit_str view s_fail_msg
+      ret int 1
+    end
+    rep_i = add rep_i uint 1
+  end
+  emit_str view s_t7_ok
+
+  note Negative control: corrupt bin 42 by +1 and verify check_exact returns false
+  fill_data ulong 2048 uint 40 uchar 42 ulong 5555
+  ref_histogram ulong 2048
+  dirty_output ulong 12345
+  sim_kernel ulong 2048 ulong 4
+  put g_out ulong 42 add get g_out ulong 42 ulong 1
+  if check_exact ulong 2048
+    emit_str view s_fail_msg
+    ret int 1
+  end
+  emit_str view s_t8_ok
+
+  emit_str view s_all_ok
+  ret int 0
+end
+
+fn main to int
+  argc = argcnt
+  if lt argc long 2
+    emit_str view s_usage
+    ret int 1
+  end
+  alen_l = argread ulong 1 g_arg ulong 0 ulong 128
+  if le alen_l long 0
+    emit_str view s_usage
+    ret int 1
+  end
+  alen = ulong alen_l
+  if arg_eq alen view s_flag_selftest
+    ret run_selftest
+  end
+  if arg_eq alen view s_flag_sm100a
+    emit_ptx_sm100a
+    ret int 0
+  end
+  if arg_eq alen view s_flag_sm80
+    emit_ptx_sm80
+    ret int 0
+  end
+  if arg_eq alen view s_flag_sub
+    emit_submission
+    ret int 0
+  end
+  emit_str view s_usage
+  ret int 1
+end

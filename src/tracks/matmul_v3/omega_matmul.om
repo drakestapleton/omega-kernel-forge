@@ -1,0 +1,1325 @@
+om2
+note Pure Seeded OM-2 Blackwell / Universal Matmul Kernel Compiler (GPU MODE matmul_v3)
+note Emits PTX 8.8 (sm_100a) + PTX 8.0 (sm_80) + zero-dispatch submission.py
+note Kernels: omega_gemm_small_splitk, omega_gemm_large_hilbert, omega_gemm_fallback
+
+
+note ---- Buffered stdout helpers ----
+
+global obuf uchar 65536
+global olen ulong 1
+global scr ulong 16
+global fscr f32 8
+global seen uint 4096
+global smem_sim ushort 8192
+global mat_a ushort 4096
+global mat_b ushort 4096
+global mat_c ushort 4096
+global mat_ref ushort 4096
+global mat_w f32 16384
+global warp_a uint 128
+global warp_b uint 128
+global warp_c f32 512
+
+text t_nl "\n"
+text t_comma ", "
+text t_semi ";\n"
+text t_rbrace "}, "
+text t_rbrace_semi "};\n"
+text t_fc "%fc"
+text t_ra "%ra"
+text t_rb "%rb"
+text t_rh "%rh"
+text t_fs "%fs"
+text t_ft "%ft"
+text t_hdr_sm100a ".version 8.8\n.target sm_100a\n.address_size 64\n\n.extern .shared .align 128 .b8 smem2[];\n\n"
+text t_hdr_sm80 ".version 8.0\n.target sm_80\n.address_size 64\n\n.extern .shared .align 128 .b8 smem2[];\n\n"
+text t_z "    mov.f32 %fc"
+text t_zval ", 0f00000000;\n"
+text t_mma_pre "    mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {"
+text t_la_pre "    ldmatrix.sync.aligned.m8n8.x4.shared.b16 {"
+text t_lb_pre "    ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {"
+text t_ldm_mid "}, ["
+text t_ldm_end "];\n"
+text t_cvt_pre "    cvt.rn.f16x2.f32 %rh"
+text t_k1_st0 "    st.shared.b32 [%r35 + "
+text t_k1_st1 "], %rh"
+text t_sv0 "    st.shared.v2.f32 [%r35 + "
+text t_sv1 "], {"
+text t_k2_ca "    add.u32 %r41, %r24, "
+text t_k2_cb "    add.u32 %r42, %r29, "
+text t_k2_c1 "    ld.param.u32 %r49, [K];\n    cvt.u64.u32 %rd7, %r49;\n    shl.b64 %rd7, %rd7, 6;\n    add.u64 %rd8, %rd6, %rd7;\n    add.u64 %rd9, %rd8, %rd7;\n    add.u64 %rd10, %rd9, %rd7;\n    cp.async.cg.shared.global [%r41], [%rd6], 16;\n    cp.async.cg.shared.global [%r41 + 4096], [%rd8], 16;\n    cp.async.cg.shared.global [%r41 + 8192], [%rd9], 16;\n    cp.async.cg.shared.global [%r41 + 12288], [%rd10], 16;\n    ld.param.u32 %r49, [N];\n    cvt.u64.u32 %rd14, %r49;\n    shl.b64 %rd15, %rd14, 5;\n    add.u64 %rd16, %rd13, %rd15;\n    add.u64 %rd17, %rd16, %rd15;\n    add.u64 %rd18, %rd17, %rd15;\n    cp.async.cg.shared.global [%r42], [%rd13], 16;\n    cp.async.cg.shared.global [%r42 + 4096], [%rd16], 16;\n    cp.async.cg.shared.global [%r42 + 8192], [%rd17], 16;\n    cp.async.cg.shared.global [%r42 + 12288], [%rd18], 16;\n    cp.async.commit_group;\n    add.u64 %rd6, %rd6, 128;\n    shl.b64 %rd19, %rd14, 7;\n    add.u64 %rd13, %rd13, %rd19;\n"
+text t_k2_xa "    xor.b32 %r49, %r47, "
+text t_k2_m1 "    add.u32 %r50, %r49, 2048;\n"
+text t_k2_ab "    add.u32 %r49, %r48, "
+text t_k2_x0 "    xor.b32 %r50, %r49, "
+text t_k2_x1 "    xor.b32 %r51, %r49, "
+text t_k2_st0 "    st.shared.b32 [%r39 + "
+text t_k2_st1 "], %rh"
+text t_ok1 "PASS xor_swizzle_bijection_and_0_bank_conflicts (64B/128B/256B)\n"
+text t_ok2 "PASS xor_offset_identities (^32/^64/^96 across 32 lanes x 4 warps)\n"
+text t_ok3 "PASS l2_group8_serpentine_bijection (7 grid shapes incl. 32x40, 13x7)\n"
+text t_ok4 "PASS mma_m16n8k16_warp_sim (16x16x32, 32x32x64 sk=1/2, 64x64x64 sk=2: 0 mismatches)\n"
+text t_ok5 "PASS negative_controls (cvt.f16x2 swap caught, broken swizzle caught)\n"
+text t_done "SELFTEST ALL PASS\n"
+text t_fail "SELFTEST FAIL code="
+text a_self "--selftest"
+text a_100 "--emit-ptx-sm100a"
+text a_80 "--emit-ptx-sm80"
+text a_sub "--emit-submission"
+text t_usage "usage: omega_matmul [--selftest|--emit-ptx-sm100a|--emit-ptx-sm80|--emit-submission]\n"
+text t_k1_head ".visible .entry omega_gemm_small_splitk(\n    .param .u64 ptr_A,\n    .param .u64 ptr_B,\n    .param .u64 ptr_C,\n    .param .u64 ptr_W,\n    .param .u64 ptr_tickets,\n    .param .u32 M,\n    .param .u32 N,\n    .param .u32 K,\n    .param .u32 split_k\n)\n{\n    .shared .align 128 .b8 smem1[24576];\n    .reg .pred %p<12>;\n    .reg .u32 %r<48>;\n    .reg .b32 %ra<8>, %rb<8>, %rh<16>;\n    .reg .u64 %rd<28>;\n    .reg .f32 %fc<32>, %fs<8>, %ft<8>;\n\n    ld.param.u64 %rd0, [ptr_A];\n    ld.param.u64 %rd1, [ptr_B];\n    ld.param.u64 %rd2, [ptr_C];\n    ld.param.u64 %rd3, [ptr_W];\n    ld.param.u64 %rd4, [ptr_tickets];\n    ld.param.u32 %r0, [M];\n    ld.param.u32 %r1, [N];\n    ld.param.u32 %r2, [K];\n    ld.param.u32 %r3, [split_k];\n\n    mov.u32 %r4, %tid.x;\n    mov.u32 %r5, %ctaid.x;\n    mov.u32 %r6, %ctaid.y;\n    mov.u32 %r7, %ctaid.z;\n\n    mov.u64 %rd5, smem1;\n    cvt.u32.u64 %r8, %rd5;\n\n    shl.b32 %r9, %r6, 6;\n    shl.b32 %r10, %r5, 6;\n    div.u32 %r11, %r2, %r3;\n    shr.u32 %r12, %r11, 5;\n    mul.lo.u32 %r13, %r7, %r11;\n\n"
+text t_k1_addr "    shr.u32 %r14, %r4, 2;\n    and.b32 %r15, %r4, 3;\n    shr.u32 %r16, %r14, 1;\n    and.b32 %r16, %r16, 3;\n    xor.b32 %r16, %r15, %r16;\n    shl.b32 %r17, %r14, 6;\n    shl.b32 %r16, %r16, 4;\n    add.u32 %r17, %r17, %r16;\n    add.u32 %r18, %r8, %r17;\n    add.u32 %r19, %r18, 2048;\n\n    add.u32 %r16, %r9, %r14;\n    mul.wide.u32 %rd6, %r16, %r2;\n    shl.b32 %r17, %r15, 3;\n    add.u32 %r17, %r17, %r13;\n    cvt.u64.u32 %rd7, %r17;\n    add.u64 %rd6, %rd6, %rd7;\n    shl.b64 %rd6, %rd6, 1;\n    add.u64 %rd8, %rd0, %rd6;\n    cvt.u64.u32 %rd9, %r2;\n    shl.b64 %rd9, %rd9, 6;\n    add.u64 %rd10, %rd8, %rd9;\n\n    shr.u32 %r20, %r4, 3;\n    and.b32 %r21, %r4, 7;\n    and.b32 %r22, %r20, 7;\n    xor.b32 %r22, %r21, %r22;\n    shl.b32 %r23, %r20, 7;\n    shl.b32 %r22, %r22, 4;\n    add.u32 %r23, %r23, %r22;\n    add.u32 %r24, %r8, 4096;\n    add.u32 %r24, %r24, %r23;\n    add.u32 %r25, %r24, 2048;\n\n    add.u32 %r22, %r13, %r20;\n    mul.wide.u32 %rd11, %r22, %r1;\n    shl.b32 %r23, %r21, 3;\n    add.u32 %r23, %r23, %r10;\n    cvt.u64.u32 %rd12, %r23;\n    add.u64 %rd11, %rd11, %rd12;\n    shl.b64 %rd11, %rd11, 1;\n    add.u64 %rd13, %rd1, %rd11;\n    cvt.u64.u32 %rd14, %r1;\n    shl.b64 %rd15, %rd14, 5;\n    add.u64 %rd16, %rd13, %rd15;\n    shl.b64 %rd17, %rd14, 6;\n\n"
+text t_k1_warp "    shr.u32 %r26, %r4, 5;\n    and.b32 %r27, %r4, 31;\n    shr.u32 %r28, %r26, 1;\n    and.b32 %r29, %r26, 1;\n\n    and.b32 %r30, %r27, 15;\n    shr.u32 %r31, %r27, 4;\n    shl.b32 %r32, %r28, 5;\n    add.u32 %r32, %r32, %r30;\n    shr.u32 %r33, %r32, 1;\n    and.b32 %r33, %r33, 3;\n    xor.b32 %r33, %r31, %r33;\n    shl.b32 %r34, %r32, 6;\n    shl.b32 %r33, %r33, 4;\n    add.u32 %r34, %r34, %r33;\n    add.u32 %r34, %r8, %r34;\n\n    shl.b32 %r35, %r29, 2;\n    add.u32 %r35, %r35, %r31;\n    and.b32 %r36, %r30, 7;\n    xor.b32 %r35, %r35, %r36;\n    shl.b32 %r36, %r30, 7;\n    shl.b32 %r35, %r35, 4;\n    add.u32 %r36, %r36, %r35;\n    add.u32 %r36, %r8, %r36;\n    add.u32 %r36, %r36, 4096;\n\n"
+text t_k1_prol "    cp.async.cg.shared.global [%r18], [%rd8], 16;\n    cp.async.cg.shared.global [%r19], [%rd10], 16;\n    cp.async.cg.shared.global [%r24], [%rd13], 16;\n    cp.async.cg.shared.global [%r25], [%rd16], 16;\n    cp.async.commit_group;\n    add.u64 %rd8, %rd8, 64;\n    add.u64 %rd10, %rd10, 64;\n    add.u64 %rd13, %rd13, %rd17;\n    add.u64 %rd16, %rd16, %rd17;\n\n    mov.u32 %r37, 8192;\n    setp.gt.u32 %p0, %r12, 1;\n    @!%p0 bra K1_LOOP_INIT;\n    add.u32 %r38, %r18, 8192;\n    add.u32 %r39, %r19, 8192;\n    add.u32 %r40, %r24, 8192;\n    add.u32 %r41, %r25, 8192;\n    cp.async.cg.shared.global [%r38], [%rd8], 16;\n    cp.async.cg.shared.global [%r39], [%rd10], 16;\n    cp.async.cg.shared.global [%r40], [%rd13], 16;\n    cp.async.cg.shared.global [%r41], [%rd16], 16;\n    cp.async.commit_group;\n    add.u64 %rd8, %rd8, 64;\n    add.u64 %rd10, %rd10, 64;\n    add.u64 %rd13, %rd13, %rd17;\n    add.u64 %rd16, %rd16, %rd17;\n    mov.u32 %r37, 16384;\n\nK1_LOOP_INIT:\n    mov.u32 %r42, 0;\n    mov.u32 %r43, 0;\n\nK1_LOOP:\n    add.u32 %r44, %r42, 2;\n    setp.lt.u32 %p1, %r44, %r12;\n    @!%p1 bra K1_NO_PREFETCH;\n    add.u32 %r38, %r18, %r37;\n    add.u32 %r39, %r19, %r37;\n    add.u32 %r40, %r24, %r37;\n    add.u32 %r41, %r25, %r37;\n    cp.async.cg.shared.global [%r38], [%rd8], 16;\n    cp.async.cg.shared.global [%r39], [%rd10], 16;\n    cp.async.cg.shared.global [%r40], [%rd13], 16;\n    cp.async.cg.shared.global [%r41], [%rd16], 16;\n    cp.async.commit_group;\n    add.u64 %rd8, %rd8, 64;\n    add.u64 %rd10, %rd10, 64;\n    add.u64 %rd13, %rd13, %rd17;\n    add.u64 %rd16, %rd16, %rd17;\n    add.u32 %r37, %r37, 8192;\n    setp.eq.u32 %p2, %r37, 24576;\n    selp.u32 %r37, 0, %r37, %p2;\n    cp.async.wait_group 2;\n    bra K1_WAIT_DONE;\n\nK1_NO_PREFETCH:\n    add.u32 %r44, %r42, 1;\n    setp.lt.u32 %p3, %r44, %r12;\n    @!%p3 bra K1_WAIT_ZERO;\n    cp.async.wait_group 1;\n    bra K1_WAIT_DONE;\nK1_WAIT_ZERO:\n    cp.async.wait_group 0;\n\nK1_WAIT_DONE:\n    bar.sync 0;\n\n"
+text t_k1_k0_addr "    add.u32 %r38, %r34, %r43;\n    add.u32 %r39, %r38, 1024;\n    add.u32 %r40, %r36, %r43;\n    xor.b32 %r41, %r40, 32;\n"
+text t_k1_k1_addr "    xor.b32 %r38, %r38, 32;\n    xor.b32 %r39, %r39, 32;\n    add.u32 %r40, %r40, 2048;\n    add.u32 %r41, %r41, 2048;\n"
+text t_r38 "%r38"
+text t_r39 "%r39"
+text t_r40 "%r40"
+text t_r41 "%r41"
+text t_k1_loop_end "    bar.sync 0;\n    add.u32 %r43, %r43, 8192;\n    setp.eq.u32 %p4, %r43, 24576;\n    selp.u32 %r43, 0, %r43, %p4;\n    add.u32 %r42, %r42, 1;\n    setp.lt.u32 %p5, %r42, %r12;\n    @%p5 bra K1_LOOP;\n\n    setp.gt.u32 %p6, %r3, 1;\n    @%p6 bra K1_SPLITK_EPI;\n\n    shr.u32 %r30, %r27, 2;\n    and.b32 %r31, %r27, 3;\n    shl.b32 %r32, %r28, 5;\n    add.u32 %r32, %r32, %r30;\n    shl.b32 %r33, %r29, 5;\n    shl.b32 %r34, %r31, 1;\n    add.u32 %r33, %r33, %r34;\n    shl.b32 %r35, %r32, 7;\n    shl.b32 %r36, %r33, 1;\n    add.u32 %r35, %r35, %r36;\n    add.u32 %r35, %r8, %r35;\n\n"
+text t_k1_epi_fast_sm100a "    bar.sync 0;\n    shr.u32 %r30, %r4, 2;\n    and.b32 %r31, %r4, 3;\n    shl.b32 %r32, %r31, 5;\n    shl.b32 %r33, %r30, 7;\n    add.u32 %r33, %r33, %r32;\n    add.u32 %r33, %r8, %r33;\n    add.u32 %r34, %r9, %r30;\n    mul.wide.u32 %rd18, %r34, %r1;\n    shr.u32 %r35, %r32, 1;\n    add.u32 %r35, %r10, %r35;\n    cvt.u64.u32 %rd19, %r35;\n    add.u64 %rd18, %rd18, %rd19;\n    shl.b64 %rd18, %rd18, 1;\n    add.u64 %rd20, %rd2, %rd18;\n    ld.shared.v4.b32 {%rh0, %rh1, %rh2, %rh3}, [%r33];\n    ld.shared.v4.b32 {%rh4, %rh5, %rh6, %rh7}, [%r33 + 16];\n    st.global.L1::no_allocate.v8.b32 [%rd20], {%rh0, %rh1, %rh2, %rh3, %rh4, %rh5, %rh6, %rh7};\n    add.u32 %r33, %r33, 4096;\n    cvt.u64.u32 %rd21, %r1;\n    shl.b64 %rd21, %rd21, 6;\n    add.u64 %rd20, %rd20, %rd21;\n    ld.shared.v4.b32 {%rh0, %rh1, %rh2, %rh3}, [%r33];\n    ld.shared.v4.b32 {%rh4, %rh5, %rh6, %rh7}, [%r33 + 16];\n    st.global.L1::no_allocate.v8.b32 [%rd20], {%rh0, %rh1, %rh2, %rh3, %rh4, %rh5, %rh6, %rh7};\n    ret;\n\n"
+text t_k1_epi_fast_sm80 "    bar.sync 0;\n    shr.u32 %r30, %r4, 3;\n    and.b32 %r31, %r4, 7;\n    shl.b32 %r32, %r31, 4;\n    shl.b32 %r33, %r30, 7;\n    add.u32 %r33, %r33, %r32;\n    add.u32 %r33, %r8, %r33;\n    add.u32 %r34, %r9, %r30;\n    mul.wide.u32 %rd18, %r34, %r1;\n    shr.u32 %r35, %r32, 1;\n    add.u32 %r35, %r10, %r35;\n    cvt.u64.u32 %rd19, %r35;\n    add.u64 %rd18, %rd18, %rd19;\n    shl.b64 %rd18, %rd18, 1;\n    add.u64 %rd20, %rd2, %rd18;\n    cvt.u64.u32 %rd21, %r1;\n    shl.b64 %rd21, %rd21, 5;\n    ld.shared.v4.b32 {%rh0, %rh1, %rh2, %rh3}, [%r33];\n    st.global.v4.b32 [%rd20], {%rh0, %rh1, %rh2, %rh3};\n    add.u32 %r33, %r33, 2048;\n    add.u64 %rd20, %rd20, %rd21;\n    ld.shared.v4.b32 {%rh0, %rh1, %rh2, %rh3}, [%r33];\n    st.global.v4.b32 [%rd20], {%rh0, %rh1, %rh2, %rh3};\n    add.u32 %r33, %r33, 2048;\n    add.u64 %rd20, %rd20, %rd21;\n    ld.shared.v4.b32 {%rh0, %rh1, %rh2, %rh3}, [%r33];\n    st.global.v4.b32 [%rd20], {%rh0, %rh1, %rh2, %rh3};\n    add.u32 %r33, %r33, 2048;\n    add.u64 %rd20, %rd20, %rd21;\n    ld.shared.v4.b32 {%rh0, %rh1, %rh2, %rh3}, [%r33];\n    st.global.v4.b32 [%rd20], {%rh0, %rh1, %rh2, %rh3};\n    ret;\n\n"
+text t_k1_sk_head "K1_SPLITK_EPI:\n    shr.u32 %r30, %r27, 2;\n    and.b32 %r31, %r27, 3;\n    shl.b32 %r32, %r28, 5;\n    add.u32 %r32, %r32, %r30;\n    shl.b32 %r33, %r29, 5;\n    shl.b32 %r34, %r31, 1;\n    add.u32 %r33, %r33, %r34;\n    shl.b32 %r35, %r32, 8;\n    shl.b32 %r36, %r33, 2;\n    add.u32 %r35, %r35, %r36;\n    add.u32 %r35, %r8, %r35;\n\n"
+text t_k1_sk_mid "    bar.sync 0;\n    shr.u32 %r30, %r1, 6;\n    mad.lo.u32 %r31, %r6, %r30, %r5;\n    mad.lo.u32 %r32, %r31, %r3, %r7;\n    cvt.u64.u32 %rd18, %r32;\n    shl.b64 %rd18, %rd18, 14;\n    add.u64 %rd18, %rd3, %rd18;\n    shl.b32 %r33, %r4, 4;\n    add.u32 %r34, %r8, %r33;\n    cvt.u64.u32 %rd19, %r33;\n    add.u64 %rd18, %rd18, %rd19;\n    mov.u32 %r35, 0;\nK1_W_COPY:\n    ld.shared.v4.f32 {%fs0, %fs1, %fs2, %fs3}, [%r34];\n    st.global.cg.v4.f32 [%rd18], {%fs0, %fs1, %fs2, %fs3};\n    add.u32 %r34, %r34, 2048;\n    add.u64 %rd18, %rd18, 2048;\n    add.u32 %r35, %r35, 1;\n    setp.lt.u32 %p7, %r35, 8;\n    @%p7 bra K1_W_COPY;\n\n    bar.sync 0;\n    fence.acq_rel.gpu;\n    cvt.u64.u32 %rd20, %r31;\n    shl.b64 %rd20, %rd20, 2;\n    add.u64 %rd20, %rd4, %rd20;\n    setp.eq.u32 %p8, %r4, 0;\n    @!%p8 bra K1_TICKET_SYNC;\n    atom.acq_rel.gpu.global.add.u32 %r36, [%rd20], 1;\n    sub.u32 %r37, %r3, 1;\n    setp.eq.u32 %p9, %r36, %r37;\n    selp.u32 %r38, 1, 0, %p9;\n    st.shared.u32 [%r8], %r38;\nK1_TICKET_SYNC:\n    bar.sync 0;\n    ld.shared.u32 %r38, [%r8];\n    setp.ne.u32 %p10, %r38, 0;\n    @%p10 bra K1_REDUCE;\n    ret;\n\nK1_REDUCE:\n    fence.acq_rel.gpu;\n    mov.u32 %r38, 0;\n    @%p8 st.global.cg.u32 [%rd20], %r38;\n    mul.lo.u32 %r32, %r31, %r3;\n    cvt.u64.u32 %rd21, %r32;\n    shl.b64 %rd21, %rd21, 14;\n    add.u64 %rd21, %rd3, %rd21;\n    shr.u32 %r39, %r4, 3;\n    and.b32 %r40, %r4, 7;\n    shl.b32 %r41, %r40, 3;\n    mov.u32 %r42, 0;\nK1_RED_PASS:\n    shl.b32 %r43, %r42, 4;\n    add.u32 %r43, %r43, %r39;\n    shl.b32 %r44, %r43, 8;\n    shl.b32 %r45, %r41, 2;\n    add.u32 %r44, %r44, %r45;\n    cvt.u64.u32 %rd22, %r44;\n    add.u64 %rd22, %rd21, %rd22;\n    mov.f32 %fs0, 0f00000000;\n    mov.f32 %fs1, 0f00000000;\n    mov.f32 %fs2, 0f00000000;\n    mov.f32 %fs3, 0f00000000;\n    mov.f32 %fs4, 0f00000000;\n    mov.f32 %fs5, 0f00000000;\n    mov.f32 %fs6, 0f00000000;\n    mov.f32 %fs7, 0f00000000;\n    mov.u32 %r46, 0;\nK1_RED_K:\n    ld.global.cg.v4.f32 {%ft0, %ft1, %ft2, %ft3}, [%rd22];\n    ld.global.cg.v4.f32 {%ft4, %ft5, %ft6, %ft7}, [%rd22 + 16];\n    add.f32 %fs0, %fs0, %ft0;\n    add.f32 %fs1, %fs1, %ft1;\n    add.f32 %fs2, %fs2, %ft2;\n    add.f32 %fs3, %fs3, %ft3;\n    add.f32 %fs4, %fs4, %ft4;\n    add.f32 %fs5, %fs5, %ft5;\n    add.f32 %fs6, %fs6, %ft6;\n    add.f32 %fs7, %fs7, %ft7;\n    add.u64 %rd22, %rd22, 16384;\n    add.u32 %r46, %r46, 1;\n    setp.lt.u32 %p11, %r46, %r3;\n    @%p11 bra K1_RED_K;\n    cvt.rn.f16x2.f32 %rh0, %fs1, %fs0;\n    cvt.rn.f16x2.f32 %rh1, %fs3, %fs2;\n    cvt.rn.f16x2.f32 %rh2, %fs5, %fs4;\n    cvt.rn.f16x2.f32 %rh3, %fs7, %fs6;\n    add.u32 %r44, %r9, %r43;\n    mul.wide.u32 %rd23, %r44, %r1;\n    add.u32 %r45, %r10, %r41;\n    cvt.u64.u32 %rd24, %r45;\n    add.u64 %rd23, %rd23, %rd24;\n    shl.b64 %rd23, %rd23, 1;\n    add.u64 %rd23, %rd2, %rd23;\n"
+text t_k1_sk_st100 "    st.global.L1::no_allocate.v4.b32 [%rd23], {%rh0, %rh1, %rh2, %rh3};\n"
+text t_k1_sk_st80 "    st.global.v4.b32 [%rd23], {%rh0, %rh1, %rh2, %rh3};\n"
+text t_k1_sk_end "    add.u32 %r42, %r42, 1;\n    setp.lt.u32 %p11, %r42, 4;\n    @%p11 bra K1_RED_PASS;\n    ret;\n}\n\n"
+text t_k2_head ".visible .entry omega_gemm_large_hilbert(\n    .param .u64 ptr_A,\n    .param .u64 ptr_B,\n    .param .u64 ptr_C,\n    .param .u32 M,\n    .param .u32 N,\n    .param .u32 K\n)\n{\n    .reg .pred %p<10>;\n    .reg .u32 %r<56>;\n    .reg .b32 %ra<16>, %rb<16>, %rh<8>;\n    .reg .u64 %rd<26>;\n    .reg .f32 %fc<64>;\n\n    ld.param.u64 %rd0, [ptr_A];\n    ld.param.u64 %rd1, [ptr_B];\n    ld.param.u32 %r0, [M];\n    ld.param.u32 %r1, [N];\n    ld.param.u32 %r2, [K];\n\n    mov.u32 %r3, %tid.x;\n    mov.u32 %r4, %ctaid.x;\n    mov.u64 %rd3, smem2;\n    cvt.u32.u64 %r5, %rd3;\n\n    shr.u32 %r6, %r0, 7;\n    shr.u32 %r7, %r1, 7;\n    shl.b32 %r8, %r7, 3;\n    div.u32 %r9, %r4, %r8;\n    rem.u32 %r10, %r4, %r8;\n    shl.b32 %r11, %r9, 3;\n    sub.u32 %r12, %r6, %r11;\n    min.u32 %r12, %r12, 8;\n    rem.u32 %r13, %r10, %r12;\n    add.u32 %r13, %r11, %r13;\n    div.u32 %r14, %r10, %r12;\n    and.b32 %r15, %r9, 1;\n    setp.ne.u32 %p0, %r15, 0;\n    sub.u32 %r16, %r7, 1;\n    sub.u32 %r16, %r16, %r14;\n    selp.u32 %r14, %r16, %r14, %p0;\n\n    shl.b32 %r17, %r13, 7;\n    shl.b32 %r18, %r14, 7;\n    shr.u32 %r19, %r2, 6;\n\n"
+text t_k2_addr "    shr.u32 %r20, %r3, 3;\n    and.b32 %r21, %r3, 7;\n    and.b32 %r22, %r20, 7;\n    xor.b32 %r22, %r21, %r22;\n    shl.b32 %r23, %r20, 7;\n    shl.b32 %r22, %r22, 4;\n    add.u32 %r23, %r23, %r22;\n    add.u32 %r24, %r5, %r23;\n\n    add.u32 %r22, %r17, %r20;\n    mul.wide.u32 %rd4, %r22, %r2;\n    shl.b32 %r23, %r21, 3;\n    cvt.u64.u32 %rd5, %r23;\n    add.u64 %rd4, %rd4, %rd5;\n    shl.b64 %rd4, %rd4, 1;\n    add.u64 %rd6, %rd0, %rd4;\n\n    shr.u32 %r25, %r3, 4;\n    and.b32 %r26, %r3, 15;\n    and.b32 %r27, %r25, 7;\n    xor.b32 %r27, %r26, %r27;\n    shl.b32 %r28, %r25, 8;\n    shl.b32 %r27, %r27, 4;\n    add.u32 %r28, %r28, %r27;\n    add.u32 %r29, %r5, 16384;\n    add.u32 %r29, %r29, %r28;\n\n    mul.wide.u32 %rd11, %r25, %r1;\n    shl.b32 %r28, %r26, 3;\n    add.u32 %r28, %r18, %r28;\n    cvt.u64.u32 %rd12, %r28;\n    add.u64 %rd11, %rd11, %rd12;\n    shl.b64 %rd11, %rd11, 1;\n    add.u64 %rd13, %rd1, %rd11;\n\n"
+text t_k2_warp "    shr.u32 %r30, %r3, 5;\n    and.b32 %r31, %r3, 31;\n    shr.u32 %r32, %r30, 1;\n    and.b32 %r33, %r30, 1;\n\n    and.b32 %r34, %r31, 15;\n    shr.u32 %r35, %r31, 4;\n    shl.b32 %r36, %r32, 5;\n    add.u32 %r36, %r36, %r34;\n    and.b32 %r37, %r36, 7;\n    xor.b32 %r37, %r35, %r37;\n    shl.b32 %r38, %r36, 7;\n    shl.b32 %r37, %r37, 4;\n    add.u32 %r38, %r38, %r37;\n    add.u32 %r38, %r5, %r38;\n\n    shl.b32 %r39, %r33, 3;\n    add.u32 %r39, %r39, %r35;\n    and.b32 %r40, %r34, 7;\n    xor.b32 %r39, %r39, %r40;\n    shl.b32 %r40, %r34, 8;\n    shl.b32 %r39, %r39, 4;\n    add.u32 %r40, %r40, %r39;\n    add.u32 %r40, %r5, %r40;\n    add.u32 %r40, %r40, 16384;\n\n"
+text t_imm0 "0"
+text t_imm32768 "32768"
+text t_r43 "%r43"
+text t_r44 "%r44"
+text t_r45 "%r45"
+text t_r46 "%r46"
+text t_r47 "%r47"
+text t_r48 "%r48"
+text t_r49 "%r49"
+text t_r50 "%r50"
+text t_r51 "%r51"
+text t_k2_prol_mid "    mov.u32 %r43, 32768;\n    setp.gt.u32 %p1, %r19, 1;\n    @!%p1 bra K2_LOOP_INIT;\n"
+text t_k2_prol_end "    mov.u32 %r43, 65536;\n\nK2_LOOP_INIT:\n    mov.u32 %r44, 0;\n    mov.u32 %r45, 0;\n\nK2_LOOP:\n    add.u32 %r46, %r44, 2;\n    setp.lt.u32 %p2, %r46, %r19;\n    @!%p2 bra K2_NO_PREFETCH;\n"
+text t_k2_pf_tail "    add.u32 %r43, %r43, 32768;\n    setp.eq.u32 %p3, %r43, 98304;\n    selp.u32 %r43, 0, %r43, %p3;\n    cp.async.wait_group 2;\n    bra K2_WAIT_DONE;\n\nK2_NO_PREFETCH:\n    add.u32 %r46, %r44, 1;\n    setp.lt.u32 %p4, %r46, %r19;\n    @!%p4 bra K2_WAIT_ZERO;\n    cp.async.wait_group 1;\n    bra K2_WAIT_DONE;\nK2_WAIT_ZERO:\n    cp.async.wait_group 0;\n\nK2_WAIT_DONE:\n    bar.sync 0;\n    add.u32 %r47, %r38, %r45;\n    add.u32 %r48, %r40, %r45;\n"
+text t_k2_loop_end "    bar.sync 0;\n    add.u32 %r45, %r45, 32768;\n    setp.eq.u32 %p5, %r45, 98304;\n    selp.u32 %r45, 0, %r45, %p5;\n    add.u32 %r44, %r44, 1;\n    setp.lt.u32 %p6, %r44, %r19;\n    @%p6 bra K2_LOOP;\n\n    ld.param.u64 %rd2, [ptr_C];\n    ld.param.u32 %r1, [N];\n    mov.u32 %r3, %tid.x;\n    mov.u64 %rd3, smem2;\n    cvt.u32.u64 %r5, %rd3;\n    shr.u32 %r30, %r3, 5;\n    and.b32 %r31, %r3, 31;\n    shr.u32 %r32, %r30, 1;\n    and.b32 %r33, %r30, 1;\n    shr.u32 %r34, %r31, 2;\n    and.b32 %r35, %r31, 3;\n    shl.b32 %r36, %r32, 5;\n    add.u32 %r36, %r36, %r34;\n    shl.b32 %r37, %r33, 6;\n    shl.b32 %r38, %r35, 1;\n    add.u32 %r37, %r37, %r38;\n    mul.lo.u32 %r39, %r36, 288;\n    shl.b32 %r40, %r37, 1;\n    add.u32 %r39, %r39, %r40;\n    add.u32 %r39, %r5, %r39;\n\n"
+text t_k2_epi_sm100a "    bar.sync 0;\n    shr.u32 %r41, %r3, 3;\n    and.b32 %r42, %r3, 7;\n    shl.b32 %r43, %r42, 5;\n    mul.lo.u32 %r44, %r41, 288;\n    add.u32 %r44, %r44, %r43;\n    add.u32 %r44, %r5, %r44;\n    add.u32 %r45, %r17, %r41;\n    mul.wide.u32 %rd20, %r45, %r1;\n    shr.u32 %r46, %r43, 1;\n    add.u32 %r46, %r18, %r46;\n    cvt.u64.u32 %rd21, %r46;\n    add.u64 %rd20, %rd20, %rd21;\n    shl.b64 %rd20, %rd20, 1;\n    add.u64 %rd22, %rd2, %rd20;\n    cvt.u64.u32 %rd23, %r1;\n    shl.b64 %rd23, %rd23, 6;\n    mov.u32 %r47, 0;\nK2_ST100:\n    ld.shared.v4.b32 {%rh0, %rh1, %rh2, %rh3}, [%r44];\n    ld.shared.v4.b32 {%rh4, %rh5, %rh6, %rh7}, [%r44 + 16];\n    st.global.L1::no_allocate.v8.b32 [%rd22], {%rh0, %rh1, %rh2, %rh3, %rh4, %rh5, %rh6, %rh7};\n    add.u32 %r44, %r44, 9216;\n    add.u64 %rd22, %rd22, %rd23;\n    add.u32 %r47, %r47, 1;\n    setp.lt.u32 %p7, %r47, 4;\n    @%p7 bra K2_ST100;\n    ret;\n}\n\n"
+text t_k2_epi_sm80 "    bar.sync 0;\n    shr.u32 %r41, %r3, 4;\n    and.b32 %r42, %r3, 15;\n    shl.b32 %r43, %r42, 4;\n    mul.lo.u32 %r44, %r41, 288;\n    add.u32 %r44, %r44, %r43;\n    add.u32 %r44, %r5, %r44;\n    add.u32 %r45, %r17, %r41;\n    mul.wide.u32 %rd20, %r45, %r1;\n    shr.u32 %r46, %r43, 1;\n    add.u32 %r46, %r18, %r46;\n    cvt.u64.u32 %rd21, %r46;\n    add.u64 %rd20, %rd20, %rd21;\n    shl.b64 %rd20, %rd20, 1;\n    add.u64 %rd22, %rd2, %rd20;\n    cvt.u64.u32 %rd23, %r1;\n    shl.b64 %rd23, %rd23, 5;\n    mov.u32 %r47, 0;\nK2_ST80:\n    ld.shared.v4.b32 {%rh0, %rh1, %rh2, %rh3}, [%r44];\n    st.global.v4.b32 [%rd22], {%rh0, %rh1, %rh2, %rh3};\n    add.u32 %r44, %r44, 4608;\n    add.u64 %rd22, %rd22, %rd23;\n    add.u32 %r47, %r47, 1;\n    setp.lt.u32 %p7, %r47, 8;\n    @%p7 bra K2_ST80;\n    ret;\n}\n\n"
+text t_k3_body ".visible .entry omega_gemm_fallback(\n    .param .u64 ptr_A,\n    .param .u64 ptr_B,\n    .param .u64 ptr_C,\n    .param .u32 M,\n    .param .u32 N,\n    .param .u32 K\n)\n{\n    .shared .align 128 .b8 smem3[8448];\n    .reg .pred %p<12>;\n    .reg .b16 %h<4>;\n    .reg .u32 %r<32>;\n    .reg .u64 %rd<12>;\n    .reg .f32 %f<16>;\n\n    ld.param.u64 %rd0, [ptr_A];\n    ld.param.u64 %rd1, [ptr_B];\n    ld.param.u64 %rd2, [ptr_C];\n    ld.param.u32 %r0, [M];\n    ld.param.u32 %r1, [N];\n    ld.param.u32 %r2, [K];\n\n    mov.u32 %r3, %tid.x;\n    mov.u32 %r4, %ctaid.x;\n    mov.u32 %r5, %ctaid.y;\n    mov.u64 %rd3, smem3;\n    cvt.u32.u64 %r6, %rd3;\n\n    and.b32 %r7, %r3, 15;\n    shr.u32 %r8, %r3, 4;\n    shl.b32 %r9, %r5, 5;\n    shl.b32 %r10, %r4, 5;\n\n    mov.f32 %f0, 0f00000000;\n    mov.f32 %f1, 0f00000000;\n    mov.f32 %f2, 0f00000000;\n    mov.f32 %f3, 0f00000000;\n\n    mov.u32 %r11, 0;\nK3_KT_LOOP:\n    setp.ge.u32 %p0, %r11, %r2;\n    @%p0 bra K3_EPI;\n\n    mov.u32 %r12, 0;\nK3_LOAD_SUB:\n    shr.u32 %r13, %r12, 1;\n    and.b32 %r14, %r12, 1;\n    shl.b32 %r13, %r13, 4;\n    shl.b32 %r14, %r14, 4;\n    add.u32 %r15, %r8, %r13;\n    add.u32 %r16, %r7, %r14;\n\n    add.u32 %r17, %r9, %r15;\n    add.u32 %r18, %r11, %r16;\n    setp.lt.u32 %p1, %r17, %r0;\n    setp.lt.u32 %p2, %r18, %r2;\n    and.pred %p3, %p1, %p2;\n    mov.f32 %f4, 0f00000000;\n    @!%p3 bra K3_SKIP_A;\n    mul.wide.u32 %rd4, %r17, %r2;\n    cvt.u64.u32 %rd5, %r18;\n    add.u64 %rd4, %rd4, %rd5;\n    shl.b64 %rd4, %rd4, 1;\n    add.u64 %rd4, %rd0, %rd4;\n    ld.global.b16 %h0, [%rd4];\n    cvt.f32.f16 %f4, %h0;\nK3_SKIP_A:\n    mad.lo.u32 %r19, %r15, 33, %r16;\n    shl.b32 %r19, %r19, 2;\n    add.u32 %r19, %r6, %r19;\n    st.shared.f32 [%r19], %f4;\n\n    add.u32 %r17, %r11, %r15;\n    add.u32 %r18, %r10, %r16;\n    setp.lt.u32 %p4, %r17, %r2;\n    setp.lt.u32 %p5, %r18, %r1;\n    and.pred %p6, %p4, %p5;\n    mov.f32 %f5, 0f00000000;\n    @!%p6 bra K3_SKIP_B;\n    mul.wide.u32 %rd6, %r17, %r1;\n    cvt.u64.u32 %rd7, %r18;\n    add.u64 %rd6, %rd6, %rd7;\n    shl.b64 %rd6, %rd6, 1;\n    add.u64 %rd6, %rd1, %rd6;\n    ld.global.b16 %h1, [%rd6];\n    cvt.f32.f16 %f5, %h1;\nK3_SKIP_B:\n    add.u32 %r19, %r19, 4224;\n    st.shared.f32 [%r19], %f5;\n\n    add.u32 %r12, %r12, 1;\n    setp.lt.u32 %p7, %r12, 4;\n    @%p7 bra K3_LOAD_SUB;\n\n    bar.sync 0;\n    mov.u32 %r20, 0;\n    mul.lo.u32 %r21, %r8, 33;\n    shl.b32 %r21, %r21, 2;\n    add.u32 %r21, %r6, %r21;\n    add.u32 %r22, %r21, 2112;\n    shl.b32 %r23, %r7, 2;\n    add.u32 %r23, %r6, %r23;\n    add.u32 %r23, %r23, 4224;\nK3_KK_LOOP:\n    ld.shared.f32 %f6, [%r21];\n    ld.shared.f32 %f7, [%r22];\n    ld.shared.f32 %f8, [%r23];\n    ld.shared.f32 %f9, [%r23 + 64];\n    fma.rn.f32 %f0, %f6, %f8, %f0;\n    fma.rn.f32 %f1, %f6, %f9, %f1;\n    fma.rn.f32 %f2, %f7, %f8, %f2;\n    fma.rn.f32 %f3, %f7, %f9, %f3;\n    add.u32 %r21, %r21, 4;\n    add.u32 %r22, %r22, 4;\n    add.u32 %r23, %r23, 132;\n    add.u32 %r20, %r20, 1;\n    setp.lt.u32 %p8, %r20, 32;\n    @%p8 bra K3_KK_LOOP;\n\n    bar.sync 0;\n    add.u32 %r11, %r11, 32;\n    bra K3_KT_LOOP;\n\nK3_EPI:\n    add.u32 %r24, %r9, %r8;\n    add.u32 %r25, %r24, 16;\n    add.u32 %r26, %r10, %r7;\n    add.u32 %r27, %r26, 16;\n\n    setp.lt.u32 %p1, %r24, %r0;\n    setp.lt.u32 %p2, %r26, %r1;\n    and.pred %p3, %p1, %p2;\n    @!%p3 bra K3_S01;\n    mul.wide.u32 %rd8, %r24, %r1;\n    cvt.u64.u32 %rd9, %r26;\n    add.u64 %rd8, %rd8, %rd9;\n    shl.b64 %rd8, %rd8, 1;\n    add.u64 %rd8, %rd2, %rd8;\n    cvt.rn.f16.f32 %h0, %f0;\n    st.global.b16 [%rd8], %h0;\nK3_S01:\n    setp.lt.u32 %p4, %r27, %r1;\n    and.pred %p5, %p1, %p4;\n    @!%p5 bra K3_S10;\n    mul.wide.u32 %rd8, %r24, %r1;\n    cvt.u64.u32 %rd9, %r27;\n    add.u64 %rd8, %rd8, %rd9;\n    shl.b64 %rd8, %rd8, 1;\n    add.u64 %rd8, %rd2, %rd8;\n    cvt.rn.f16.f32 %h1, %f1;\n    st.global.b16 [%rd8], %h1;\nK3_S10:\n    setp.lt.u32 %p6, %r25, %r0;\n    and.pred %p7, %p6, %p2;\n    @!%p7 bra K3_S11;\n    mul.wide.u32 %rd8, %r25, %r1;\n    cvt.u64.u32 %rd9, %r26;\n    add.u64 %rd8, %rd8, %rd9;\n    shl.b64 %rd8, %rd8, 1;\n    add.u64 %rd8, %rd2, %rd8;\n    cvt.rn.f16.f32 %h2, %f2;\n    st.global.b16 [%rd8], %h2;\nK3_S11:\n    and.pred %p8, %p6, %p4;\n    @!%p8 bra K3_DONE;\n    mul.wide.u32 %rd8, %r25, %r1;\n    cvt.u64.u32 %rd9, %r27;\n    add.u64 %rd8, %rd8, %rd9;\n    shl.b64 %rd8, %rd8, 1;\n    add.u64 %rd8, %rd2, %rd8;\n    cvt.rn.f16.f32 %h3, %f3;\n    st.global.b16 [%rd8], %h3;\nK3_DONE:\n    ret;\n}\n"
+text t_sub_p1 "# Auto-generated by Pure Seeded Omega (omega_matmul.om) — zero C/C++/CUDA-C++.\nimport ctypes\nimport torch\ntry:\n    from task import input_t, output_t\nexcept ImportError:\n    input_t = object\n    output_t = object\n\n_PTX_SM100A = '''\n"
+text t_sub_p2 "'''\n\n_PTX_SM80 = '''\n"
+text t_sub_p3 "'''\n\n_CU_FUNC_ATTR_MAX_DYNAMIC_SMEM = 8\n_LARGE_SMEM_BYTES = 98304\n\ndef _load_cuda_driver():\n    for libname in ('libcuda.so.1', 'libcuda.so'):\n        try:\n            return ctypes.CDLL(libname)\n        except OSError:\n            pass\n    raise RuntimeError('Unable to load libcuda.so')\n\n_cu = _load_cuda_driver()\n_cu.cuModuleLoadDataEx.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]\n_cu.cuModuleLoadDataEx.restype = ctypes.c_int\n_cu.cuModuleGetFunction.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.c_char_p]\n_cu.cuModuleGetFunction.restype = ctypes.c_int\n_cu.cuFuncSetAttribute.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]\n_cu.cuFuncSetAttribute.restype = ctypes.c_int\n_cu.cuLaunchKernel.argtypes = [\n    ctypes.c_void_p,\n    ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,\n    ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,\n    ctypes.c_uint, ctypes.c_void_p,\n    ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p,\n]\n_cu.cuLaunchKernel.restype = ctypes.c_int\n\n_MOD_CACHE = {}\n_SPLITK_CACHE = {}\n\n_pA = ctypes.c_uint64(0)\n_pB = ctypes.c_uint64(0)\n_pC = ctypes.c_uint64(0)\n_pW = ctypes.c_uint64(0)\n_pT = ctypes.c_uint64(0)\n_uM = ctypes.c_uint32(0)\n_uN = ctypes.c_uint32(0)\n_uK = ctypes.c_uint32(0)\n_uSK = ctypes.c_uint32(1)\n\n_ARGS_SMALL = (ctypes.c_void_p * 9)(\n    ctypes.addressof(_pA), ctypes.addressof(_pB), ctypes.addressof(_pC),\n    ctypes.addressof(_pW), ctypes.addressof(_pT),\n    ctypes.addressof(_uM), ctypes.addressof(_uN), ctypes.addressof(_uK), ctypes.addressof(_uSK),\n)\n_ARGS_LARGE = (ctypes.c_void_p * 6)(\n    ctypes.addressof(_pA), ctypes.addressof(_pB), ctypes.addressof(_pC),\n    ctypes.addressof(_uM), ctypes.addressof(_uN), ctypes.addressof(_uK),\n)\n\ndef _get_kernels(dev_idx: int):\n    entry = _MOD_CACHE.get(dev_idx)\n    if entry is not None:\n        return entry\n    major, _ = torch.cuda.get_device_capability(dev_idx)\n    mod = ctypes.c_void_p()\n    ptx_primary = _PTX_SM100A.encode('ascii') if major >= 10 else _PTX_SM80.encode('ascii')\n    rc = _cu.cuModuleLoadDataEx(ctypes.byref(mod), ctypes.c_char_p(ptx_primary), 0, None, None)\n    if rc != 0 and major >= 10:\n        ptx_fb = _PTX_SM80.encode('ascii')\n        rc = _cu.cuModuleLoadDataEx(ctypes.byref(mod), ctypes.c_char_p(ptx_fb), 0, None, None)\n    if rc != 0:\n        raise RuntimeError(f'cuModuleLoadDataEx failed with CUresult={rc}')\n    fn_small = ctypes.c_void_p()\n    fn_large = ctypes.c_void_p()\n    fn_fb = ctypes.c_void_p()\n    for fn, name in ((fn_small, b'omega_gemm_small_splitk'), (fn_large, b'omega_gemm_large_hilbert'), (fn_fb, b'omega_gemm_fallback')):\n        rc = _cu.cuModuleGetFunction(ctypes.byref(fn), mod, name)\n        if rc != 0:\n            raise RuntimeError(f'cuModuleGetFunction({name!r}) failed with CUresult={rc}')\n    rc = _cu.cuFuncSetAttribute(fn_large, _CU_FUNC_ATTR_MAX_DYNAMIC_SMEM, _LARGE_SMEM_BYTES)\n    if rc != 0:\n        raise RuntimeError(f'cuFuncSetAttribute failed with CUresult={rc}')\n    entry = (mod, fn_small, fn_large, fn_fb)\n    _MOD_CACHE[dev_idx] = entry\n    return entry\n\nif torch.cuda.is_available():\n    torch.cuda.init()\n    _get_kernels(torch.cuda.current_device())\n\ndef _get_splitk_bufs(dev, m: int, n: int, split_k: int):\n    key = (dev.index, m, n, split_k)\n    cached = _SPLITK_CACHE.get(key)\n    if cached is not None:\n        return cached\n    ntiles = (m >> 6) * (n >> 6)\n    w_buf = torch.empty(ntiles * split_k * 4096, device=dev, dtype=torch.float32)\n    t_buf = torch.zeros(ntiles, device=dev, dtype=torch.int32)\n    cached = (w_buf, t_buf, w_buf.data_ptr(), t_buf.data_ptr())\n    _SPLITK_CACHE[key] = cached\n    return cached\n\ndef custom_kernel(data: input_t) -> output_t:\n    a, b, c = data\n    if not a.is_contiguous():\n        a = a.contiguous()\n    if not b.is_contiguous():\n        b = b.contiguous()\n    m, k = a.shape\n    n = b.shape[1]\n    if k == 0:\n        c.zero_()\n        return c\n    _, fn_small, fn_large, fn_fb = _get_kernels(a.device.index)\n    stream = torch.cuda.current_stream(a.device).cuda_stream\n    _pA.value = a.data_ptr()\n    _pB.value = b.data_ptr()\n    _pC.value = c.data_ptr()\n    _uM.value = m\n    _uN.value = n\n    _uK.value = k\n    if (m * n >= 1048576) and ((m & 127) == 0) and ((n & 127) == 0) and ((k & 63) == 0) and (k >= 64):\n        gx = (m >> 7) * (n >> 7)\n        _cu.cuLaunchKernel(fn_large, gx, 1, 1, 256, 1, 1, _LARGE_SMEM_BYTES, stream, _ARGS_LARGE, None)\n        return c\n    if ((m & 63) == 0) and ((n & 63) == 0) and ((k & 31) == 0) and (k >= 32):\n        tm = m >> 6\n        tn = n >> 6\n        tiles = tm * tn\n        if tiles <= 4 and (k & 127) == 0:\n            sk = 4\n        elif tiles <= 16 and (k & 255) == 0:\n            sk = 8\n        elif tiles <= 64 and (k & 127) == 0:\n            sk = 4\n        elif tiles <= 64 and (k & 63) == 0:\n            sk = 2\n        else:\n            sk = 1\n        if sk > 1:\n            _, _, wp, tp = _get_splitk_bufs(a.device, m, n, sk)\n            _pW.value = wp\n            _pT.value = tp\n        else:\n            _pW.value = 0\n            _pT.value = 0\n        _uSK.value = sk\n        _cu.cuLaunchKernel(fn_small, tn, tm, sk, 128, 1, 1, 0, stream, _ARGS_SMALL, None)\n        return c\n    gx = (n + 31) >> 5\n    gy = (m + 31) >> 5\n    _cu.cuLaunchKernel(fn_fb, gx, gy, 1, 256, 1, 1, 0, stream, _ARGS_LARGE, None)\n    return c\n"
+
+fn flush_obuf to void
+  n = get olen ulong 0
+  if eq n ulong 0
+    ret
+  end
+  pos = ulong 0
+  while lt pos n bound 65536
+    left = sub n pos
+    k = write 1 obuf pos left
+    if le k long 0
+      exit 2
+    end
+    pos = add pos ulong k
+  end
+  put olen ulong 0 ulong 0
+end
+
+fn wb c uchar to void
+  n = get olen ulong 0
+  if ge n ulong 65536
+    flush_obuf
+    n = ulong 0
+  end
+  put obuf n c
+  put olen ulong 0 add n ulong 1
+end
+
+fn wtxt s view uchar * to void
+  n = len s
+  i = ulong 0
+  while lt i n bound 65536
+    wb get s i
+    i = add i ulong 1
+  end
+end
+
+fn wln s view uchar * to void
+  wtxt s
+  wb uchar 10
+end
+
+fn wu64 v ulong to void
+  digs = new uchar 24 uchar 0
+  if eq v ulong 0
+    wb uchar 48
+    ret
+  end
+  cnt = ulong 0
+  x = v
+  while gt x ulong 0 bound 24
+    d = rem x ulong 10
+    put digs cnt uchar add d ulong 48
+    x = div x ulong 10
+    cnt = add cnt ulong 1
+  end
+  while gt cnt ulong 0 bound 24
+    cnt = sub cnt ulong 1
+    wb get digs cnt
+  end
+end
+
+fn wreg prefix view uchar * idx ulong to void
+  wtxt prefix
+  wu64 idx
+end
+
+note ---- Common PTX text fragments ----
+
+
+
+fn emit_zero_fc count ulong to void
+  i = ulong 0
+  while lt i count bound 128
+    wtxt view t_z
+    wu64 i
+    wtxt view t_zval
+    i = add i ulong 1
+  end
+end
+
+fn emit_mma fc_base ulong a_base ulong b_base ulong to void
+  wtxt view t_mma_pre
+  wreg view t_fc fc_base
+  wtxt view t_comma
+  wreg view t_fc add fc_base ulong 1
+  wtxt view t_comma
+  wreg view t_fc add fc_base ulong 2
+  wtxt view t_comma
+  wreg view t_fc add fc_base ulong 3
+  wtxt view t_rbrace
+  wb uchar 123
+  wreg view t_ra a_base
+  wtxt view t_comma
+  wreg view t_ra add a_base ulong 1
+  wtxt view t_comma
+  wreg view t_ra add a_base ulong 2
+  wtxt view t_comma
+  wreg view t_ra add a_base ulong 3
+  wtxt view t_rbrace
+  wb uchar 123
+  wreg view t_rb b_base
+  wtxt view t_comma
+  wreg view t_rb add b_base ulong 1
+  wtxt view t_rbrace
+  wb uchar 123
+  wreg view t_fc fc_base
+  wtxt view t_comma
+  wreg view t_fc add fc_base ulong 1
+  wtxt view t_comma
+  wreg view t_fc add fc_base ulong 2
+  wtxt view t_comma
+  wreg view t_fc add fc_base ulong 3
+  wtxt view t_rbrace_semi
+end
+
+fn emit_ldm_a a_base ulong addr_reg view uchar * to void
+  wtxt view t_la_pre
+  wreg view t_ra a_base
+  wtxt view t_comma
+  wreg view t_ra add a_base ulong 1
+  wtxt view t_comma
+  wreg view t_ra add a_base ulong 2
+  wtxt view t_comma
+  wreg view t_ra add a_base ulong 3
+  wtxt view t_ldm_mid
+  wtxt addr_reg
+  wtxt view t_ldm_end
+end
+
+fn emit_ldm_b b_base ulong addr_reg view uchar * to void
+  wtxt view t_lb_pre
+  wreg view t_rb b_base
+  wtxt view t_comma
+  wreg view t_rb add b_base ulong 1
+  wtxt view t_comma
+  wreg view t_rb add b_base ulong 2
+  wtxt view t_comma
+  wreg view t_rb add b_base ulong 3
+  wtxt view t_ldm_mid
+  wtxt addr_reg
+  wtxt view t_ldm_end
+end
+
+note ---- Kernel 1: omega_gemm_small_splitk (64x64x32, 4 warps, 3-stage cp.async, Split-K) ----
+
+
+
+
+
+
+
+fn emit_k1_f16_store to void
+  mi = ulong 0
+  while lt mi ulong 2 bound 4
+    ni = ulong 0
+    while lt ni ulong 4 bound 8
+      idx = add mul mi ulong 4 ni
+      fb = mul idx ulong 4
+      off0 = add mul mi ulong 2048 mul ni ulong 16
+      off1 = add off0 ulong 1024
+      wtxt view t_cvt_pre
+      wu64 ulong 0
+      wtxt view t_comma
+      wreg view t_fc add fb ulong 1
+      wtxt view t_comma
+      wreg view t_fc fb
+      wtxt view t_semi
+      wtxt view t_cvt_pre
+      wu64 ulong 1
+      wtxt view t_comma
+      wreg view t_fc add fb ulong 3
+      wtxt view t_comma
+      wreg view t_fc add fb ulong 2
+      wtxt view t_semi
+      wtxt view t_k1_st0
+      wu64 off0
+      wtxt view t_k1_st1
+      wu64 ulong 0
+      wtxt view t_semi
+      wtxt view t_k1_st0
+      wu64 off1
+      wtxt view t_k1_st1
+      wu64 ulong 1
+      wtxt view t_semi
+      ni = add ni ulong 1
+    end
+    mi = add mi ulong 1
+  end
+end
+
+
+
+
+fn emit_k1_f32_store to void
+  mi = ulong 0
+  while lt mi ulong 2 bound 4
+    ni = ulong 0
+    while lt ni ulong 4 bound 8
+      idx = add mul mi ulong 4 ni
+      fb = mul idx ulong 4
+      off0 = add mul mi ulong 4096 mul ni ulong 32
+      off1 = add off0 ulong 2048
+      wtxt view t_sv0
+      wu64 off0
+      wtxt view t_sv1
+      wreg view t_fc fb
+      wtxt view t_comma
+      wreg view t_fc add fb ulong 1
+      wtxt view t_rbrace_semi
+      wtxt view t_sv0
+      wu64 off1
+      wtxt view t_sv1
+      wreg view t_fc add fb ulong 2
+      wtxt view t_comma
+      wreg view t_fc add fb ulong 3
+      wtxt view t_rbrace_semi
+      ni = add ni ulong 1
+    end
+    mi = add mi ulong 1
+  end
+end
+
+
+
+fn emit_k1_mma_step to void
+  mi = ulong 0
+  while lt mi ulong 2 bound 4
+    ni = ulong 0
+    while lt ni ulong 4 bound 8
+      fc_b = mul add mul mi ulong 4 ni ulong 4
+      a_b = mul mi ulong 4
+      b_b = mul ni ulong 2
+      emit_mma fc_b a_b b_b
+      ni = add ni ulong 1
+    end
+    mi = add mi ulong 1
+  end
+end
+
+fn emit_k1_small_splitk arch ulong to void
+  wtxt view t_k1_head
+  wtxt view t_k1_addr
+  wtxt view t_k1_warp
+  emit_zero_fc ulong 32
+  wtxt view t_nl
+  wtxt view t_k1_prol
+  wtxt view t_k1_k0_addr
+  emit_ldm_a ulong 0 view t_r38
+  emit_ldm_a ulong 4 view t_r39
+  emit_ldm_b ulong 0 view t_r40
+  emit_ldm_b ulong 4 view t_r41
+  emit_k1_mma_step
+  wtxt view t_k1_k1_addr
+  emit_ldm_a ulong 0 view t_r38
+  emit_ldm_a ulong 4 view t_r39
+  emit_ldm_b ulong 0 view t_r40
+  emit_ldm_b ulong 4 view t_r41
+  emit_k1_mma_step
+  wtxt view t_k1_loop_end
+  emit_k1_f16_store
+  if eq arch ulong 100
+    wtxt view t_k1_epi_fast_sm100a
+  else
+    wtxt view t_k1_epi_fast_sm80
+  end
+  wtxt view t_k1_sk_head
+  emit_k1_f32_store
+  wtxt view t_k1_sk_mid
+  if eq arch ulong 100
+    wtxt view t_k1_sk_st100
+  else
+    wtxt view t_k1_sk_st80
+  end
+  wtxt view t_k1_sk_end
+end
+
+note ---- Kernel 2: omega_gemm_large_hilbert (128x128x64, 8 warps, GROUP_M=8 serpentine L2 swizzle) ----
+
+
+
+
+fn emit_k2_cp_stage stage_reg view uchar * to void
+  wtxt view t_k2_ca
+  wtxt stage_reg
+  wtxt view t_semi
+  wtxt view t_k2_cb
+  wtxt stage_reg
+  wtxt view t_semi
+  wtxt view t_k2_c1
+end
+
+
+
+fn emit_k2_load_a buf ulong ks ulong to void
+  xmask = mul ks ulong 32
+  a_base = mul buf ulong 8
+  wtxt view t_k2_xa
+  wu64 xmask
+  wtxt view t_semi
+  wtxt view t_k2_m1
+  emit_ldm_a a_base view t_r49
+  emit_ldm_a add a_base ulong 4 view t_r50
+end
+
+fn emit_k2_load_b_half half ulong ks ulong to void
+  koff = mul ks ulong 4096
+  x0 = mul half ulong 64
+  x1 = add x0 ulong 32
+  b_base = mul half ulong 8
+  wtxt view t_k2_ab
+  wu64 koff
+  wtxt view t_semi
+  wtxt view t_k2_x0
+  wu64 x0
+  wtxt view t_semi
+  wtxt view t_k2_x1
+  wu64 x1
+  wtxt view t_semi
+  emit_ldm_b b_base view t_r50
+  emit_ldm_b add b_base ulong 4 view t_r51
+end
+
+fn emit_k2_mma_row abuf ulong bhalf ulong mi ulong to void
+  a_reg = add mul abuf ulong 8 mul mi ulong 4
+  b_off = mul bhalf ulong 8
+  fc_row = add mul mi ulong 32 mul bhalf ulong 16
+  ni = ulong 0
+  while lt ni ulong 4 bound 8
+    fc_b = add fc_row mul ni ulong 4
+    b_reg = add b_off mul ni ulong 2
+    emit_mma fc_b a_reg b_reg
+    ni = add ni ulong 1
+  end
+end
+
+fn emit_k2_mma_half abuf ulong bhalf ulong to void
+  emit_k2_mma_row abuf bhalf ulong 0
+  emit_k2_mma_row abuf bhalf ulong 1
+end
+
+
+fn emit_k2_epi_store to void
+  mi = ulong 0
+  while lt mi ulong 2 bound 4
+    ni = ulong 0
+    while lt ni ulong 8 bound 16
+      idx = add mul mi ulong 8 ni
+      fb = mul idx ulong 4
+      off0 = add mul mi ulong 4608 mul ni ulong 16
+      off1 = add off0 ulong 2304
+      wtxt view t_cvt_pre
+      wu64 ulong 0
+      wtxt view t_comma
+      wreg view t_fc add fb ulong 1
+      wtxt view t_comma
+      wreg view t_fc fb
+      wtxt view t_semi
+      wtxt view t_cvt_pre
+      wu64 ulong 1
+      wtxt view t_comma
+      wreg view t_fc add fb ulong 3
+      wtxt view t_comma
+      wreg view t_fc add fb ulong 2
+      wtxt view t_semi
+      wtxt view t_k2_st0
+      wu64 off0
+      wtxt view t_k2_st1
+      wu64 ulong 0
+      wtxt view t_semi
+      wtxt view t_k2_st0
+      wu64 off1
+      wtxt view t_k2_st1
+      wu64 ulong 1
+      wtxt view t_semi
+      ni = add ni ulong 1
+    end
+    mi = add mi ulong 1
+  end
+end
+
+
+
+fn emit_k2_large_hilbert arch ulong to void
+  wtxt view t_k2_head
+  wtxt view t_k2_addr
+  wtxt view t_k2_warp
+  emit_zero_fc ulong 64
+  wtxt view t_nl
+  emit_k2_cp_stage view t_imm0
+  wtxt view t_k2_prol_mid
+  emit_k2_cp_stage view t_imm32768
+  wtxt view t_k2_prol_end
+  emit_k2_cp_stage view t_r43
+  wtxt view t_k2_pf_tail
+  note Preload ks=0 A into buf 0 and B_lo
+  emit_k2_load_a ulong 0 ulong 0
+  emit_k2_load_b_half ulong 0 ulong 0
+  note Unrolled 4-step double-buffered BK=64 loop
+  ks = ulong 0
+  while lt ks ulong 4 bound 8
+    cur_buf = and ks ulong 1
+    nxt_buf = xor cur_buf ulong 1
+    emit_k2_load_b_half ulong 1 ks
+    emit_k2_mma_half cur_buf ulong 0
+    if lt ks ulong 3
+      nxt_ks = add ks ulong 1
+      emit_k2_load_a nxt_buf nxt_ks
+      emit_k2_load_b_half ulong 0 nxt_ks
+    end
+    emit_k2_mma_half cur_buf ulong 1
+    ks = add ks ulong 1
+  end
+  wtxt view t_k2_loop_end
+  emit_k2_epi_store
+  if eq arch ulong 100
+    wtxt view t_k2_epi_sm100a
+  else
+    wtxt view t_k2_epi_sm80
+  end
+end
+
+note ---- Kernel 3: omega_gemm_fallback (general boundary-safe arbitrary M,N,K) ----
+
+
+fn emit_ptx arch ulong to void
+  if eq arch ulong 100
+    wtxt view t_hdr_sm100a
+  else
+    wtxt view t_hdr_sm80
+  end
+  emit_k1_small_splitk arch
+  emit_k2_large_hilbert arch
+  wtxt view t_k3_body
+end
+
+note ---- Self-contained GPU MODE submission.py generator ----
+
+
+fn emit_submission to void
+  wtxt view t_sub_p1
+  emit_ptx ulong 100
+  wtxt view t_sub_p2
+  emit_ptx ulong 80
+  wtxt view t_sub_p3
+end
+
+note ---- Pure-Omega IEEE-754 binary16 (fp16) <-> f32 software codec ----
+
+fn f32_to_f16_sub sign uint exp uint mant uint to ushort
+  if lt exp uint 102
+    ret ushort sign
+  end
+  sub_m = or mant uint 0x800000
+  shift = sub uint 126 exp
+  half_b = shl uint 1 sub shift uint 1
+  rem_b = and sub_m sub shl uint 1 shift uint 1
+  q = shr sub_m shift
+  if gt rem_b half_b
+    q = add q uint 1
+  else
+    if eq rem_b half_b
+      if ne and q uint 1 uint 0
+        q = add q uint 1
+      end
+    end
+  end
+  ret ushort or sign q
+end
+
+fn f32_to_f16_norm sign uint exp uint mant uint to ushort
+  e16 = sub exp uint 112
+  q = shr mant uint 13
+  rem_b = and mant uint 0x1fff
+  if gt rem_b uint 0x1000
+    q = add q uint 1
+  else
+    if eq rem_b uint 0x1000
+      if ne and q uint 1 uint 0
+        q = add q uint 1
+      end
+    end
+  end
+  if ge q uint 1024
+    q = uint 0
+    e16 = add e16 uint 1
+    if ge e16 uint 31
+      ret ushort or sign uint 0x7c00
+    end
+  end
+  ret ushort or sign or shl e16 uint 10 q
+end
+
+fn f32_to_f16 x f32 to ushort
+  bits = bitcast uint x
+  sign = and shr bits uint 16 uint 0x8000
+  exp = and shr bits uint 23 uint 0xff
+  mant = and bits uint 0x7fffff
+  if eq exp uint 255
+    if ne mant uint 0
+      ret ushort or sign uint 0x7e00
+    end
+    ret ushort or sign uint 0x7c00
+  end
+  if lt exp uint 113
+    ret f32_to_f16_sub sign exp mant
+  end
+  if gt exp uint 142
+    ret ushort or sign uint 0x7c00
+  end
+  ret f32_to_f16_norm sign exp mant
+end
+
+fn f16_to_f32_sub sign uint mant uint to f32
+  if eq mant uint 0
+    ret bitcast f32 sign
+  end
+  e = uint 113
+  m = mant
+  while eq and m uint 0x400 uint 0 bound 16
+    m = shl m uint 1
+    e = sub e uint 1
+  end
+  m = and m uint 0x3ff
+  bits = or sign or shl e uint 23 shl m uint 13
+  ret bitcast f32 bits
+end
+
+fn f16_to_f32 h ushort to f32
+  hv = uint h
+  sign = shl and hv uint 0x8000 uint 16
+  exp = and shr hv uint 10 uint 0x1f
+  mant = and hv uint 0x3ff
+  if eq exp uint 0
+    ret f16_to_f32_sub sign mant
+  end
+  if eq exp uint 31
+    if ne mant uint 0
+      ret bitcast f32 or sign uint 0x7fc00000
+    end
+    ret bitcast f32 or sign uint 0x7f800000
+  end
+  e32 = add exp uint 112
+  bits = or sign or shl e32 uint 23 shl mant uint 13
+  ret bitcast f32 bits
+end
+
+fn cvt_f16x2 hi f32 lo f32 swap_bug ulong to uint
+  h_lo = uint f32_to_f16 lo
+  h_hi = uint f32_to_f16 hi
+  if ne swap_bug ulong 0
+    ret or shl h_lo uint 16 h_hi
+  end
+  ret or shl h_hi uint 16 h_lo
+end
+
+note ---- Selftest 1: XOR SMEM Swizzle Bijection & Zero-Bank-Conflict Proof ----
+
+fn swiz_off row ulong c16 ulong mode ulong to ulong
+  if eq mode ulong 0
+    sw = and shr row ulong 1 ulong 3
+    ret add shl row ulong 6 shl xor c16 sw ulong 4
+  end
+  if eq mode ulong 1
+    sw = and row ulong 7
+    ret add shl row ulong 7 shl xor c16 sw ulong 4
+  end
+  sw = and row ulong 7
+  ret add shl row ulong 8 shl xor c16 sw ulong 4
+end
+
+fn clear_seen tot ulong to void
+  i = ulong 0
+  while lt i tot bound 4096
+    put seen i uint 0
+    i = add i ulong 1
+  end
+end
+
+fn check_swiz_row r ulong cols16 ulong mode ulong tot ulong to ulong
+  c = ulong 0
+  while lt c cols16 bound 32
+    slot = shr swiz_off r c mode ulong 4
+    if ge slot tot
+      ret ulong 1
+    end
+    if ne get seen slot uint 0
+      ret ulong 2
+    end
+    put seen slot uint 1
+    c = add c ulong 1
+  end
+  ret ulong 0
+end
+
+fn check_swiz_bank_col c ulong mode ulong to ulong
+  bmask = ulong 0
+  r = ulong 0
+  while lt r ulong 8 bound 16
+    bq = and shr swiz_off r c mode ulong 4 ulong 7
+    bit = shl ulong 1 bq
+    if ne and bmask bit ulong 0
+      ret ulong 3
+    end
+    bmask = or bmask bit
+    r = add r ulong 1
+  end
+  if ne bmask ulong 255
+    ret ulong 4
+  end
+  ret ulong 0
+end
+
+fn test_swizzle_mode rows ulong cols16 ulong mode ulong to ulong
+  tot = mul rows cols16
+  clear_seen tot
+  r = ulong 0
+  while lt r rows bound 256
+    rc = check_swiz_row r cols16 mode tot
+    if ne rc ulong 0
+      ret rc
+    end
+    r = add r ulong 1
+  end
+  c = ulong 0
+  while lt c cols16 bound 32
+    rc = check_swiz_bank_col c mode
+    if ne rc ulong 0
+      ret rc
+    end
+    c = add c ulong 1
+  end
+  ret ulong 0
+end
+
+fn check_xor_k2a r0 ulong lc ulong to ulong
+  base = swiz_off r0 lc ulong 1
+  ks = ulong 0
+  while lt ks ulong 4 bound 8
+    ref_a = swiz_off r0 add lc mul ks ulong 2 ulong 1
+    fast_a = xor base mul ks ulong 32
+    if ne ref_a fast_a
+      ret ulong 11
+    end
+    ks = add ks ulong 1
+  end
+  ret ulong 0
+end
+
+fn check_xor_k2b lr ulong wn ulong lc ulong to ulong
+  c0 = add shl wn ulong 3 lc
+  base = swiz_off lr c0 ulong 2
+  np = ulong 0
+  while lt np ulong 4 bound 8
+    ref_b = swiz_off lr add c0 mul np ulong 2 ulong 2
+    fast_b = xor base mul np ulong 32
+    if ne ref_b fast_b
+      ret ulong 12
+    end
+    np = add np ulong 1
+  end
+  ret ulong 0
+end
+
+fn check_xor_lane wm ulong lane ulong to ulong
+  lr = and lane ulong 15
+  lc = shr lane ulong 4
+  r0 = add shl wm ulong 5 lr
+  if lt wm ulong 2
+    b0 = swiz_off r0 lc ulong 0
+    b1 = swiz_off r0 add lc ulong 2 ulong 0
+    if ne xor b0 ulong 32 b1
+      ret ulong 10
+    end
+  end
+  rc = check_xor_k2a r0 lc
+  if ne rc ulong 0
+    ret rc
+  end
+  ret check_xor_k2b lr and wm ulong 1 lc
+end
+
+fn test_xor_identities to ulong
+  wm = ulong 0
+  while lt wm ulong 4 bound 8
+    lane = ulong 0
+    while lt lane ulong 32 bound 64
+      rc = check_xor_lane wm lane
+      if ne rc ulong 0
+        ret rc
+      end
+      lane = add lane ulong 1
+    end
+    wm = add wm ulong 1
+  end
+  ret ulong 0
+end
+
+note ---- Selftest 2: L2 Group-M=8 Serpentine Swizzle Bijection ----
+
+fn check_l2_pid gm ulong gn ulong pid ulong to ulong
+  nig = mul ulong 8 gn
+  gid = div pid nig
+  rpid = rem pid nig
+  fm = mul gid ulong 8
+  act_m = sub gm fm
+  if gt act_m ulong 8
+    act_m = ulong 8
+  end
+  pm = add fm rem rpid act_m
+  pn = div rpid act_m
+  if ne and gid ulong 1 ulong 0
+    pn = sub sub gn ulong 1 pn
+  end
+  if ge pm gm
+    ret ulong 20
+  end
+  if ge pn gn
+    ret ulong 21
+  end
+  fm = add mul pm gn pn
+  if ne get seen fm uint 0
+    ret ulong 22
+  end
+  put seen fm uint 1
+  ret ulong 0
+end
+
+fn test_l2_swizzle gm ulong gn ulong to ulong
+  tot = mul gm gn
+  clear_seen tot
+  pid = ulong 0
+  while lt pid tot bound 4096
+    rc = check_l2_pid gm gn pid
+    if ne rc ulong 0
+      ret rc
+    end
+    pid = add pid ulong 1
+  end
+  ret ulong 0
+end
+
+note ---- Selftest 3: Exact 32-lane Warp ldmatrix + mma.sync.m16n8k16 + Split-K Simulator ----
+
+fn sim_ldm_a_elem base_off ulong wm ulong k_off ulong lane ulong m ulong to void
+  src = add mul m ulong 8 shr lane ulong 2
+  p0 = add wm and src ulong 15
+  src = add shr k_off ulong 3 shr src ulong 4
+  p0 = shr add base_off swiz_off p0 src ulong 0 ulong 1
+  p0 = add p0 mul and lane ulong 3 ulong 2
+  lo = uint get smem_sim p0
+  hi = uint get smem_sim add p0 ulong 1
+  put warp_a add mul lane ulong 4 m or shl hi uint 16 lo
+end
+
+fn sim_ldmatrix_a base_off ulong wm ulong k_off ulong to void
+  lane = ulong 0
+  while lt lane ulong 32 bound 64
+    m = ulong 0
+    while lt m ulong 4 bound 8
+      sim_ldm_a_elem base_off wm k_off lane m
+      m = add m ulong 1
+    end
+    lane = add lane ulong 1
+  end
+end
+
+fn sim_ldm_b_elem base_off ulong wn ulong k_off ulong lane ulong m ulong to void
+  s0 = add mul m ulong 8 mul and lane ulong 3 ulong 2
+  c16 = add shr wn ulong 3 shr s0 ulong 4
+  o0 = add k_off and s0 ulong 15
+  o0 = shr add base_off swiz_off o0 c16 ulong 1 ulong 1
+  s0 = add k_off and add s0 ulong 1 ulong 15
+  s0 = shr add base_off swiz_off s0 c16 ulong 1 ulong 1
+  c16 = shr lane ulong 2
+  lo = uint get smem_sim add o0 c16
+  hi = uint get smem_sim add s0 c16
+  put warp_b add mul lane ulong 4 m or shl hi uint 16 lo
+end
+
+fn sim_ldmatrix_b_trans base_off ulong wn ulong k_off ulong to void
+  lane = ulong 0
+  while lt lane ulong 32 bound 64
+    m = ulong 0
+    while lt m ulong 4 bound 8
+      sim_ldm_b_elem base_off wn k_off lane m
+      m = add m ulong 1
+    end
+    lane = add lane ulong 1
+  end
+end
+
+fn unpack_f16 reg_v uint k_odd ulong to f32
+  sh = mul uint k_odd uint 16
+  h = ushort and shr reg_v sh uint 0xffff
+  ret f16_to_f32 h
+end
+
+fn get_warp_a_f32 lane_a ulong reg_idx ulong k_odd ulong to f32
+  idx = add mul lane_a ulong 4 reg_idx
+  ret unpack_f16 get warp_a idx k_odd
+end
+
+fn get_warp_b_f32 col ulong src_t ulong b_idx ulong k_odd ulong to f32
+  lb = add shl col ulong 2 src_t
+  idx = add mul lb ulong 4 b_idx
+  ret unpack_f16 get warp_b idx k_odd
+end
+
+fn mma_acc_slot c_off ulong va f32 vb f32 to void
+  cur = get warp_c c_off
+  put warp_c c_off add cur mul va vb
+end
+
+fn sim_mma_load_ab b_pair ulong lane ulong kk ulong to void
+  src_t = and shr kk ulong 1 ulong 3
+  k_hi = shr kk ulong 3
+  k_odd = and kk ulong 1
+  la = add shl shr lane ulong 2 ulong 2 src_t
+  put fscr ulong 0 get_warp_a_f32 la mul k_hi ulong 2 k_odd
+  put fscr ulong 1 get_warp_a_f32 la add mul k_hi ulong 2 ulong 1 k_odd
+  c0 = mul and lane ulong 3 ulong 2
+  b_idx = add mul b_pair ulong 2 k_hi
+  put fscr ulong 2 get_warp_b_f32 c0 src_t b_idx k_odd
+  put fscr ulong 3 get_warp_b_f32 add c0 ulong 1 src_t b_idx k_odd
+end
+
+fn sim_mma_kstep b_pair ulong c_off ulong lane ulong kk ulong to void
+  sim_mma_load_ab b_pair lane kk
+  mma_acc_slot c_off get fscr ulong 0 get fscr ulong 2
+  mma_acc_slot add c_off ulong 1 get fscr ulong 0 get fscr ulong 3
+  mma_acc_slot add c_off ulong 2 get fscr ulong 1 get fscr ulong 2
+  mma_acc_slot add c_off ulong 3 get fscr ulong 1 get fscr ulong 3
+end
+
+fn sim_mma_m16n8k16 b_pair ulong c_slot ulong to void
+  lane = ulong 0
+  while lt lane ulong 32 bound 64
+    c_off = add mul lane ulong 16 mul c_slot ulong 4
+    kk = ulong 0
+    while lt kk ulong 16 bound 32
+      sim_mma_kstep b_pair c_off lane kk
+      kk = add kk ulong 1
+    end
+    lane = add lane ulong 1
+  end
+end
+
+fn sim_fill_ab to void
+  tot_a = mul get scr ulong 0 get scr ulong 2
+  i = ulong 0
+  while lt i tot_a bound 4096
+    v = div f32 rem add mul i ulong 17 ulong 3 ulong 19 32.0f32
+    put mat_a i f32_to_f16 v
+    i = add i ulong 1
+  end
+  tot_b = mul get scr ulong 2 get scr ulong 1
+  i = ulong 0
+  while lt i tot_b bound 4096
+    v = div f32 rem add mul i ulong 13 ulong 5 ulong 23 32.0f32
+    put mat_b i f32_to_f16 v
+    i = add i ulong 1
+  end
+end
+
+fn sim_ref_elem r ulong c ulong to void
+  n_dim = get scr ulong 1
+  k_dim = get scr ulong 2
+  acc = 0.0f32
+  kk = ulong 0
+  while lt kk k_dim bound 64
+    av = f16_to_f32 get mat_a add mul r k_dim kk
+    bv = f16_to_f32 get mat_b add mul kk n_dim c
+    acc = add acc mul av bv
+    kk = add kk ulong 1
+  end
+  put mat_ref add mul r n_dim c f32_to_f16 acc
+end
+
+fn sim_fill_and_ref to void
+  sim_fill_ab
+  m_dim = get scr ulong 0
+  n_dim = get scr ulong 1
+  r = ulong 0
+  while lt r m_dim bound 64
+    c = ulong 0
+    while lt c n_dim bound 64
+      sim_ref_elem r c
+      c = add c ulong 1
+    end
+    r = add r ulong 1
+  end
+end
+
+fn sim_copy_8a so ulong base_a ulong to void
+  e = ulong 0
+  while lt e ulong 8 bound 16
+    put smem_sim add so e get mat_a add base_a e
+    e = add e ulong 1
+  end
+end
+
+fn sim_copy_8b so ulong base_b ulong to void
+  e = ulong 0
+  while lt e ulong 8 bound 16
+    put smem_sim add so e get mat_b add base_b e
+    e = add e ulong 1
+  end
+end
+
+fn sim_stage_a wm ulong k_pos ulong to void
+  k_dim = get scr ulong 2
+  bad_sw = get scr ulong 5
+  rr = ulong 0
+  while lt rr ulong 16 bound 32
+    c16 = ulong 0
+    while lt c16 ulong 4 bound 8
+      so = shr swiz_off rr c16 ulong 0 ulong 1
+      if ne bad_sw ulong 0
+        so = shr add shl rr ulong 6 shl c16 ulong 4 ulong 1
+      end
+      base_a = add mul add wm rr k_dim add k_pos mul c16 ulong 8
+      sim_copy_8a so base_a
+      c16 = add c16 ulong 1
+    end
+    rr = add rr ulong 1
+  end
+end
+
+fn sim_stage_b wn ulong k_pos ulong to void
+  n_dim = get scr ulong 1
+  rr = ulong 0
+  while lt rr ulong 32 bound 64
+    c16 = ulong 0
+    while lt c16 ulong 2 bound 4
+      so = shr add ulong 4096 swiz_off rr c16 ulong 1 ulong 1
+      base_b = add mul add k_pos rr n_dim add wn mul c16 ulong 8
+      sim_copy_8b so base_b
+      c16 = add c16 ulong 1
+    end
+    rr = add rr ulong 1
+  end
+end
+
+fn sim_scatter_ni wm ulong wn ulong lane ulong ni ulong to void
+  n_dim = get scr ulong 1
+  co = add mul lane ulong 16 mul ni ulong 4
+  r0 = add wm shr lane ulong 2
+  p0 = add add wn mul ni ulong 8 mul and lane ulong 3 ulong 2
+  p0 = add get scr ulong 8 add mul r0 n_dim p0
+  put mat_w p0 get warp_c co
+  put mat_w add p0 ulong 1 get warp_c add co ulong 1
+  p0 = add p0 mul ulong 8 n_dim
+  put mat_w p0 get warp_c add co ulong 2
+  put mat_w add p0 ulong 1 get warp_c add co ulong 3
+end
+
+fn sim_scatter_warp_c wm ulong wn ulong to void
+  lane = ulong 0
+  while lt lane ulong 32 bound 64
+    sim_scatter_ni wm wn lane ulong 0
+    sim_scatter_ni wm wn lane ulong 1
+    lane = add lane ulong 1
+  end
+end
+
+fn sim_run_warp_tile wm ulong wn ulong to void
+  ci = ulong 0
+  while lt ci ulong 512 bound 512
+    put warp_c ci 0.0f32
+    ci = add ci ulong 1
+  end
+  k_start = get scr ulong 7
+  k_chunk = get scr ulong 6
+  kt = ulong 0
+  while lt kt k_chunk bound 64
+    k_pos = add k_start kt
+    sim_stage_a wm k_pos
+    sim_stage_b wn k_pos
+    sim_ldmatrix_a ulong 0 ulong 0 ulong 0
+    sim_ldmatrix_b_trans ulong 4096 ulong 0 ulong 0
+    sim_mma_m16n8k16 ulong 0 ulong 0
+    sim_mma_m16n8k16 ulong 1 ulong 1
+    sim_ldmatrix_a ulong 0 ulong 0 ulong 16
+    sim_ldmatrix_b_trans ulong 4096 ulong 0 ulong 16
+    sim_mma_m16n8k16 ulong 0 ulong 0
+    sim_mma_m16n8k16 ulong 1 ulong 1
+    kt = add kt ulong 32
+  end
+end
+
+fn sim_sum_sk base_rc ulong to f32
+  stride = mul get scr ulong 0 get scr ulong 1
+  sk = get scr ulong 3
+  acc = 0.0f32
+  kz = ulong 0
+  while lt kz sk bound 8
+    acc = add acc get mat_w add mul kz stride base_rc
+    kz = add kz ulong 1
+  end
+  ret acc
+end
+
+fn sim_reduce_pair r ulong c ulong to void
+  base_rc = add mul r get scr ulong 1 c
+  s0 = sim_sum_sk base_rc
+  s1 = sim_sum_sk add base_rc ulong 1
+  pk = cvt_f16x2 s1 s0 get scr ulong 4
+  put mat_c base_rc ushort and pk uint 0xffff
+  put mat_c add base_rc ulong 1 ushort shr pk uint 16
+end
+
+fn sim_count_mism to ulong
+  tot_c = mul get scr ulong 0 get scr ulong 1
+  mism = ulong 0
+  i = ulong 0
+  while lt i tot_c bound 4096
+    diff = fabs sub f16_to_f32 get mat_c i f16_to_f32 get mat_ref i
+    if gt diff 0.005f32
+      mism = add mism ulong 1
+    end
+    i = add i ulong 1
+  end
+  ret mism
+end
+
+fn sim_reduce_and_check to ulong
+  m_dim = get scr ulong 0
+  n_dim = get scr ulong 1
+  r = ulong 0
+  while lt r m_dim bound 64
+    c = ulong 0
+    while lt c n_dim bound 64
+      sim_reduce_pair r c
+      c = add c ulong 2
+    end
+    r = add r ulong 1
+  end
+  ret sim_count_mism
+end
+
+fn sim_run_split kz ulong to void
+  m_dim = get scr ulong 0
+  n_dim = get scr ulong 1
+  put scr ulong 7 mul kz get scr ulong 6
+  put scr ulong 8 mul kz mul m_dim n_dim
+  wm = ulong 0
+  while lt wm m_dim bound 64
+    wn = ulong 0
+    while lt wn n_dim bound 64
+      sim_run_warp_tile wm wn
+      sim_scatter_warp_c wm wn
+      wn = add wn ulong 16
+    end
+    wm = add wm ulong 16
+  end
+end
+
+fn run_warp_gemm_sim m_dim ulong n_dim ulong k_dim ulong sk ulong swap_bug ulong bad_swiz ulong to ulong
+  put scr ulong 0 m_dim
+  put scr ulong 1 n_dim
+  put scr ulong 2 k_dim
+  put scr ulong 3 sk
+  put scr ulong 4 swap_bug
+  put scr ulong 5 bad_swiz
+  put scr ulong 6 div k_dim sk
+  sim_fill_and_ref
+  kz = ulong 0
+  while lt kz sk bound 8
+    sim_run_split kz
+    kz = add kz ulong 1
+  end
+  ret sim_reduce_and_check
+end
+
+fn run_selftest to int
+  rc = test_swizzle_mode ulong 64 ulong 4 ulong 0
+  if ne rc ulong 0
+    wtxt view t_fail
+    wu64 rc
+    wb uchar 10
+    flush_obuf
+    ret 1
+  end
+  rc = test_swizzle_mode ulong 32 ulong 8 ulong 1
+  if ne rc ulong 0
+    wtxt view t_fail
+    wu64 rc
+    wb uchar 10
+    flush_obuf
+    ret 1
+  end
+  rc = test_swizzle_mode ulong 64 ulong 16 ulong 2
+  if ne rc ulong 0
+    wtxt view t_fail
+    wu64 rc
+    wb uchar 10
+    flush_obuf
+    ret 1
+  end
+  wtxt view t_ok1
+
+  rc = test_xor_identities
+  if ne rc ulong 0
+    wtxt view t_fail
+    wu64 rc
+    wb uchar 10
+    flush_obuf
+    ret 1
+  end
+  wtxt view t_ok2
+
+  if ne test_l2_swizzle ulong 1 ulong 1 ulong 0
+    ret 2
+  end
+  if ne test_l2_swizzle ulong 8 ulong 8 ulong 0
+    ret 2
+  end
+  if ne test_l2_swizzle ulong 8 ulong 12 ulong 0
+    ret 2
+  end
+  if ne test_l2_swizzle ulong 16 ulong 16 ulong 0
+    ret 2
+  end
+  if ne test_l2_swizzle ulong 16 ulong 24 ulong 0
+    ret 2
+  end
+  if ne test_l2_swizzle ulong 32 ulong 40 ulong 0
+    ret 2
+  end
+  if ne test_l2_swizzle ulong 13 ulong 7 ulong 0
+    ret 2
+  end
+  wtxt view t_ok3
+
+  m1 = run_warp_gemm_sim ulong 16 ulong 16 ulong 32 ulong 1 ulong 0 ulong 0
+  m2 = run_warp_gemm_sim ulong 32 ulong 32 ulong 64 ulong 1 ulong 0 ulong 0
+  m3 = run_warp_gemm_sim ulong 32 ulong 32 ulong 64 ulong 2 ulong 0 ulong 0
+  m4 = run_warp_gemm_sim ulong 64 ulong 64 ulong 64 ulong 2 ulong 0 ulong 0
+  if ne add add m1 m2 add m3 m4 ulong 0
+    wtxt view t_fail
+    wu64 add add m1 m2 add m3 m4
+    wb uchar 10
+    flush_obuf
+    ret 3
+  end
+  wtxt view t_ok4
+
+  neg1 = run_warp_gemm_sim ulong 16 ulong 16 ulong 32 ulong 1 ulong 1 ulong 0
+  neg2 = run_warp_gemm_sim ulong 16 ulong 16 ulong 32 ulong 1 ulong 0 ulong 1
+  if eq neg1 ulong 0
+    ret 4
+  end
+  if eq neg2 ulong 0
+    ret 5
+  end
+  wtxt view t_ok5
+  wtxt view t_done
+  flush_obuf
+  ret 0
+end
+
+note ---- CLI Dispatch ----
+
+fn streq a view uchar * n ulong b view uchar * to bool
+  if ne n len b
+    ret false
+  end
+  i = ulong 0
+  while lt i n bound 64
+    if ne get a i get b i
+      ret false
+    end
+    i = add i ulong 1
+  end
+  ret true
+end
+
+fn main to int
+  ac = argcnt
+  if lt ac long 2
+    wtxt view t_usage
+    flush_obuf
+    ret 1
+  end
+  abuf = new uchar 64 uchar 0
+  alen = argread 1 abuf ulong 0 ulong 64
+  if le alen long 0
+    ret 1
+  end
+  n = ulong alen
+  if streq view abuf n view a_self
+    ret run_selftest
+  end
+  if streq view abuf n view a_100
+    emit_ptx ulong 100
+    flush_obuf
+    ret 0
+  end
+  if streq view abuf n view a_80
+    emit_ptx ulong 80
+    flush_obuf
+    ret 0
+  end
+  if streq view abuf n view a_sub
+    emit_submission
+    flush_obuf
+    ret 0
+  end
+  wtxt view t_usage
+  flush_obuf
+  ret 1
+end

@@ -1,0 +1,194 @@
+.version 8.0
+.target sm_80
+.address_size 64
+
+.visible .entry omega_vectoradd_f16_sm80(
+    .param .u64 param_a,
+    .param .u64 param_b,
+    .param .u64 param_c,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+.minnctapersm 4
+{
+    .reg .pred %p<6>;
+    .reg .b16  %h<4>;
+    .reg .b32  %va<8>, %vb<8>, %wa<8>, %wb<8>;
+    .reg .u32  %r<6>;
+    .reg .u64  %rd<16>;
+
+    ld.param.u64 %rd0, [param_a];
+    ld.param.u64 %rd1, [param_b];
+    ld.param.u64 %rd2, [param_c];
+    ld.param.u64 %rd3, [param_n];
+
+    shr.u64 %rd4, %rd3, 13;
+    mov.u32 %r0, %ctaid.x;
+    mov.u32 %r1, %tid.x;
+    mov.u32 %r2, %nctaid.x;
+
+    and.b32 %r3, %r0, 1;
+    setp.ne.u32 %p0, %r3, 0;
+    selp.u64 %rd5, %rd1, %rd0, %p0;
+    selp.u64 %rd6, %rd0, %rd1, %p0;
+
+    cvt.u64.u32 %rd7, %r0;
+    setp.ge.u64 %p1, %rd7, %rd4;
+    @%p1 bra $L_AFTER_MAIN;
+
+    cvt.u64.u32 %rd8, %r1;
+    cvt.u64.u32 %rd9, %r2;
+    shl.b64 %rd10, %rd7, 14;
+    shl.b64 %rd11, %rd8, 4;
+    add.u64 %rd10, %rd10, %rd11;
+    add.u64 %rd5, %rd5, %rd10;
+    add.u64 %rd6, %rd6, %rd10;
+    add.u64 %rd2, %rd2, %rd10;
+    shl.b64 %rd12, %rd9, 14;
+
+$L_MAIN_LOOP:
+    ld.global.nc.v4.b32 {%va0,%va1,%va2,%va3}, [%rd5];
+    ld.global.nc.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd6];
+    ld.global.nc.v4.b32 {%va4,%va5,%va6,%va7}, [%rd5+4096];
+    ld.global.nc.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd6+4096];
+    ld.global.nc.v4.b32 {%wa0,%wa1,%wa2,%wa3}, [%rd5+8192];
+    ld.global.nc.v4.b32 {%wb0,%wb1,%wb2,%wb3}, [%rd6+8192];
+    ld.global.nc.v4.b32 {%wa4,%wa5,%wa6,%wa7}, [%rd5+12288];
+    ld.global.nc.v4.b32 {%wb4,%wb5,%wb6,%wb7}, [%rd6+12288];
+
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    st.global.v4.b32 [%rd2], {%va0,%va1,%va2,%va3};
+
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.global.v4.b32 [%rd2+4096], {%va4,%va5,%va6,%va7};
+
+    add.rn.f16x2 %wa0, %wa0, %wb0;
+    add.rn.f16x2 %wa1, %wa1, %wb1;
+    add.rn.f16x2 %wa2, %wa2, %wb2;
+    add.rn.f16x2 %wa3, %wa3, %wb3;
+    st.global.v4.b32 [%rd2+8192], {%wa0,%wa1,%wa2,%wa3};
+
+    add.rn.f16x2 %wa4, %wa4, %wb4;
+    add.rn.f16x2 %wa5, %wa5, %wb5;
+    add.rn.f16x2 %wa6, %wa6, %wb6;
+    add.rn.f16x2 %wa7, %wa7, %wb7;
+    st.global.v4.b32 [%rd2+12288], {%wa4,%wa5,%wa6,%wa7};
+
+    add.u64 %rd5, %rd5, %rd12;
+    add.u64 %rd6, %rd6, %rd12;
+    add.u64 %rd2, %rd2, %rd12;
+    add.u64 %rd7, %rd7, %rd9;
+    setp.lt.u64 %p2, %rd7, %rd4;
+    @%p2 bra $L_MAIN_LOOP;
+
+$L_AFTER_MAIN:
+    mov.u32 %r4, %ctaid.x;
+    setp.ne.u32 %p3, %r4, 0;
+    @%p3 bra $L_DONE;
+
+    ld.param.u64 %rd0, [param_a];
+    ld.param.u64 %rd1, [param_b];
+    ld.param.u64 %rd2, [param_c];
+    ld.param.u64 %rd3, [param_n];
+
+    shr.u64 %rd4, %rd3, 3;
+    shr.u64 %rd5, %rd3, 13;
+    shl.b64 %rd5, %rd5, 10;
+    mov.u32 %r5, %tid.x;
+    cvt.u64.u32 %rd6, %r5;
+    add.u64 %rd7, %rd5, %rd6;
+
+$L_V4_TAIL_LOOP:
+    setp.ge.u64 %p4, %rd7, %rd4;
+    @%p4 bra $L_SCALAR_TAIL;
+
+    shl.b64 %rd8, %rd7, 4;
+    add.u64 %rd9, %rd0, %rd8;
+    add.u64 %rd10, %rd1, %rd8;
+    add.u64 %rd11, %rd2, %rd8;
+
+    ld.global.nc.v4.b32 {%va0,%va1,%va2,%va3}, [%rd9];
+    ld.global.nc.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd10];
+
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+
+    st.global.v4.b32 [%rd11], {%va0,%va1,%va2,%va3};
+
+    add.u64 %rd7, %rd7, 256;
+    bra $L_V4_TAIL_LOOP;
+
+$L_SCALAR_TAIL:
+    shl.b64 %rd12, %rd4, 3;
+    add.u64 %rd13, %rd12, %rd6;
+    setp.ge.u64 %p5, %rd13, %rd3;
+    @%p5 bra $L_DONE;
+
+    shl.b64 %rd14, %rd13, 1;
+    add.u64 %rd9, %rd0, %rd14;
+    add.u64 %rd10, %rd1, %rd14;
+    add.u64 %rd11, %rd2, %rd14;
+    ld.global.nc.b16 %h0, [%rd9];
+    ld.global.nc.b16 %h1, [%rd10];
+    add.rn.f16 %h2, %h0, %h1;
+    st.global.b16 [%rd11], %h2;
+
+$L_DONE:
+    ret;
+}
+
+.visible .entry omega_vectoradd_f16_scalar_sm80(
+    .param .u64 param_a,
+    .param .u64 param_b,
+    .param .u64 param_c,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .reg .pred %p<2>;
+    .reg .b16  %h<3>;
+    .reg .u32  %r<4>;
+    .reg .u64  %rd<11>;
+
+    ld.param.u64 %rd0, [param_a];
+    ld.param.u64 %rd1, [param_b];
+    ld.param.u64 %rd2, [param_c];
+    ld.param.u64 %rd3, [param_n];
+
+    mov.u32 %r0, %ctaid.x;
+    mov.u32 %r1, %ntid.x;
+    mov.u32 %r2, %tid.x;
+    mov.u32 %r3, %nctaid.x;
+
+    mul.wide.u32 %rd4, %r0, %r1;
+    cvt.u64.u32 %rd5, %r2;
+    add.u64 %rd4, %rd4, %rd5;
+    mul.wide.u32 %rd6, %r3, %r1;
+
+$L_SCALAR_LOOP:
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra $L_SCALAR_DONE;
+
+    shl.b64 %rd7, %rd4, 1;
+    add.u64 %rd8, %rd0, %rd7;
+    add.u64 %rd9, %rd1, %rd7;
+    add.u64 %rd10, %rd2, %rd7;
+    ld.global.nc.b16 %h0, [%rd8];
+    ld.global.nc.b16 %h1, [%rd9];
+    add.rn.f16 %h2, %h0, %h1;
+    st.global.b16 [%rd10], %h2;
+
+    add.u64 %rd4, %rd4, %rd6;
+    bra $L_SCALAR_LOOP;
+
+$L_SCALAR_DONE:
+    ret;
+}

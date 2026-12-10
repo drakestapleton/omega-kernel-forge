@@ -1,0 +1,18 @@
+Linux spark-b87b 7.0.0-1019-nvidia #19~24.04.2-Ubuntu SMP PREEMPT_DYNAMIC Sun Sep  6 18:35:11 UTC 2 aarch64 aarch64 aarch64 GNU/Linux
+ 06:46:33 up 2 min,  5 users,  load average: 5.76, 2.99, 1.17
+BIND_VFIO_SAFE: PASS bdf=000f:01:00.0 drv=vfio-pci disable_idle_d3=Y reset_method=<empty> group=/dev/vfio/20
+  rx_rpc fn=76 res=0x00000000 len=75
+  channel_0xcec0_ok idx=7 chid=7 token=0x40000007 fault_st=0x00000000
+OMEGA_VFIO_V6_POOL_READY: channels=8/8 active_raw=0 active_rd=1 mask=0x000000ff
+OMEGA_VFIO_RUNG2B_M16: PASS marker=0x16c0ffee neg_ctrl=0 fault_st=0
+OMEGA_VFIO_RUNG3_OMMA_SP_168128: PASS ctas=48 warps=384 iters=0 elapsed_ns=8065 tflops_x100=0 d0=0x00000000 fault_st=0x00000006
+OMEGA_VFIO_RUNG3_OMMA_SP_168128: PASS ctas=48 warps=384 iters=1 elapsed_ns=24931 tflops_x100=52922624 d0=0x42f00000 fault_st=0x00000006
+OMEGA_VFIO_RUNG3_OMMA_SP_168128: PASS ctas=48 warps=384 iters=2 elapsed_ns=26391405 tflops_x100=99988 d0=0x4a2000a0 fault_st=0x00000006
+OMEGA_VFIO_RUNG3_OMMA_SP_168128: PASS ctas=48 warps=384 iters=2 elapsed_ns=26575688 tflops_x100=99294 d0=0x4a2000a0 fault_st=0x00000006
+OMEGA_VFIO_MULTIGIB_HIGH_PROBE: PASS hi_va=0x00000018fffff000 d0=0x4a2000a0 d1=0xffffffff fault_st=0x00000000
+OMEGA_VFIO_REFLEX_10KHZ: MICROKERNEL_SASS_PASS ticks=256 min_ns=3521 p50_ns=3697 p99_ns=4544 max_ns=6209 misses_100us=0 neg_ctrl=0 fault_st=0x00000000
+OMEGA_GPU_VFIO_COMPUTE_V6: ALL_PASS
+OMEGA_VFIO_HOLDER_READY pid=254889 iova=0x0000001000000000 gib=36 bytes=38654705664 stop_file=/tmp/omega_vfio_stop
+GB10_VFIO_GUARD: HEALTHY magic=ok seq=2 ack=2 fault=0x00000000 pre_tv=0
+RECOVERED_OK PID=254650 GRC=0 NVIDIA_MODS=0 XID=0
+XID_DELTA=0 NVIDIA_MODS=0 scope=MICROKERNEL_SASS_PASS (boot self-test M16 + OMMA.SF.SP.168128 + 10kHz reflex doorbell + gb10-vfio-guard pre_tv=0)

@@ -1,0 +1,13 @@
+=== OMEGA KERNEL FORGE 8/8 CROSS-PLATFORM + BLACKWELL PTXAS RECEIPT ===
+TIMESTAMP_UTC=2026-12-10T12:26:27Z
+HOST=spark-b87b ARCH=aarch64 OMC_SHA256=85b84c6de85083e4d9d2368015c1ddcab3d863aada922be0e63d774dddf23134
+PTXAS_VERSION=Cuda compilation tools, release 13.0, V13.0.88 Build cuda_13.0.r13.0/compiler.36424714_0 
+TRACK=conv2d_v3 omc=0 selftest=0 parity=EXACT/EXACT/EXACT ptxas100=0 ptxas80=0 zero_spill100=4/4 zero_spill80=4/4 cubin100=69bb3d1481d05801 cubin80=63c38ca32e5225b7 regs100=[22 registers, used 0 barriers;39 registers, used 1 barriers;30 registers, used 1 barriers;40 registers, used 1 barriers;]
+TRACK=grayscale_v3 omc=0 selftest=0 parity=EXACT/EXACT/EXACT ptxas100=0 ptxas80=0 zero_spill100=2/2 zero_spill80=2/2 cubin100=05a10e97c60d17b6 cubin80=1b2d32c1677a2feb regs100=[18 registers, used 0 barriers;43 registers, used 0 barriers, 12288 bytes smem;]
+TRACK=histogram_v3 omc=0 selftest=0 parity=EXACT/EXACT/EXACT ptxas100=0 ptxas80=0 zero_spill100=1/1 zero_spill80=1/1 cubin100=1e0bfcf608d11867 cubin80=191ab8a368f74b19 regs100=[32 registers, used 1 barriers, 8192 bytes smem;]
+TRACK=matmul_v3 omc=0 selftest=0 parity=EXACT/EXACT/EXACT ptxas100=0 ptxas80=0 zero_spill100=3/3 zero_spill80=3/3 cubin100=dda238904be24eb1 cubin80=cf203fc215d9f984 regs100=[38 registers, used 1 barriers, 8448 bytes smem;96 registers, used 1 barriers;64 registers, used 1 barriers, 24576 bytes smem;]
+TRACK=prefixsum_v3 omc=0 selftest=0 parity=EXACT/EXACT/EXACT ptxas100=0 ptxas80=0 zero_spill100=3/3 zero_spill80=3/3 cubin100=ecaa4e8b7e2785cc cubin80=eea5c832eb2ddef8 regs100=[40 registers, used 1 barriers, 140 bytes smem;40 registers, used 1 barriers, 140 bytes smem;40 registers, used 1 barriers, 140 bytes smem;]
+TRACK=sort_v3 omc=0 selftest=0 parity=EXACT/EXACT/EXACT ptxas100=0 ptxas80=0 zero_spill100=4/4 zero_spill80=4/4 cubin100=fadac38371bcd117 cubin80=9ff9f5c3614c42de regs100=[48 registers, used 1 barriers, 40964 bytes smem;24 registers, used 0 barriers;32 registers, used 1 barriers, 8240 bytes smem;29 registers, used 1 barriers, 20496 bytes smem;]
+TRACK=vectoradd_v3 omc=0 selftest=0 parity=EXACT/EXACT/EXACT ptxas100=0 ptxas80=0 zero_spill100=2/2 zero_spill80=2/2 cubin100=0d5d88244f25de08 cubin80=c8e36f115b77bdf9 regs100=[16 registers, used 0 barriers;46 registers, used 0 barriers;]
+TRACK=vectorsum_v3 omc=0 selftest=0 parity=EXACT/EXACT/EXACT ptxas100=0 ptxas80=0 zero_spill100=1/1 zero_spill80=1/1 cubin100=135b24779ffa339e cubin80=0aa53a2fbf9dc257 regs100=[38 registers, used 1 barriers, 68 bytes smem;]
+OVERALL_ALL_OK=1
