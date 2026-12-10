@@ -2,28 +2,11 @@
 .target sm_100a
 .address_size 64
 
-.visible .entry omega_zero_sm100a(
-    .param .u64 p_output
-)
-.maxntid 128, 1, 1
-{
-    .reg .u32 %r_tid, %r_off;
-    .reg .u64 %rd_out, %rd_off, %rd_ptr, %rd_z;
-    griddepcontrol.launch_dependents;
-    ld.param.u64 %rd_out, [p_output];
-    cvta.to.global.u64 %rd_out, %rd_out;
-    mov.u32 %r_tid, %tid.x;
-    shl.b32 %r_off, %r_tid, 4;
-    cvt.u64.u32 %rd_off, %r_off;
-    add.u64 %rd_ptr, %rd_out, %rd_off;
-    mov.u64 %rd_z, 0;
-    st.global.v2.u64 [%rd_ptr], {%rd_z, %rd_z};
-    ret;
-}
-
 .visible .entry omega_histogram_sm100a(
     .param .u64 p_data,
     .param .u64 p_output,
+    .param .u64 p_scratch,
+    .param .u64 p_ticket,
     .param .u64 p_size
 )
 .maxntid 512, 1, 1
@@ -39,15 +22,19 @@
     .reg .u32 %r_b0, %r_b1, %r_b2, %r_b3, %r_a0, %r_a1, %r_a2, %r_a3;
     .reg .u32 %r_gtid, %r_gthr;
     .reg .u32 %r_s0, %r_s1, %r_s2, %r_s3, %r_sum, %r_bbase, %r_col, %r_sptr, %r_ooff;
-    .reg .u64 %rd_data, %rd_out, %rd_size;
+    .reg .u64 %rd_data, %rd_out, %rd_scr, %rd_tick, %rd_size;
     .reg .u64 %rd_align, %rd_nvec, %rd_idx, %rd_idx2, %rd_gstr, %rd_gstr2;
-    .reg .u64 %rd_ptr, %rd_ptr2, %rd_bstr, %rd_bstr2, %rd_i, %rd_t0;
+    .reg .u64 %rd_ptr, %rd_ptr2, %rd_bstr, %rd_bstr2, %rd_i, %rd_t0, %rd_t1;
     .reg .u64 %rd_optr, %rd_sum;
 
     ld.param.u64 %rd_data, [p_data];
     cvta.to.global.u64 %rd_data, %rd_data;
     ld.param.u64 %rd_out, [p_output];
     cvta.to.global.u64 %rd_out, %rd_out;
+    ld.param.u64 %rd_scr, [p_scratch];
+    cvta.to.global.u64 %rd_scr, %rd_scr;
+    ld.param.u64 %rd_tick, [p_ticket];
+    cvta.to.global.u64 %rd_tick, %rd_tick;
     ld.param.u64 %rd_size, [p_size];
 
     mov.u32 %r_tid, %tid.x;
@@ -469,17 +456,41 @@ L_REDUCE_CTA:
 
     shl.b32 %r_ooff, %r_ooff, 3;
     cvt.u64.u32 %rd_t0, %r_ooff;
-    add.u64 %rd_optr, %rd_out, %rd_t0;
     setp.eq.u32 %p_one, %r_nctaid, 1;
     @%p_one bra L_SINGLE_CTA_OUT;
-    griddepcontrol.wait;
     setp.ne.u32 %p_nz, %r_sum, 0;
-    @!%p_nz bra L_EXIT;
+    @!%p_nz bra L_TICKET_BAR;
+    add.u64 %rd_optr, %rd_scr, %rd_t0;
     cvt.u64.u32 %rd_sum, %r_sum;
     red.relaxed.gpu.global.add.u64 [%rd_optr], %rd_sum;
+L_TICKET_BAR:
+    bar.sync 1, 256;
+    fence.acq_rel.gpu;
+    setp.eq.u32 %p_zero, %r_tid, 0;
+    @!%p_zero bra L_TICKET_WAIT;
+    atom.acq_rel.gpu.global.add.u32 %r_s0, [%rd_tick], %r_one;
+    sub.u32 %r_s1, %r_nctaid, 1;
+    setp.eq.u32 %p_nz, %r_s0, %r_s1;
+    selp.u32 %r_s2, 1, 0, %p_nz;
+    @%p_nz st.global.cg.u32 [%rd_tick], %r_z;
+    st.shared.u32 [%r_smem], %r_s2;
+L_TICKET_WAIT:
+    bar.sync 1, 256;
+    ld.shared.u32 %r_s2, [%r_smem];
+    setp.eq.u32 %p_nz, %r_s2, 0;
+    @%p_nz bra L_EXIT;
+    shl.b32 %r_ooff, %r_tid, 3;
+    cvt.u64.u32 %rd_t0, %r_ooff;
+    add.u64 %rd_optr, %rd_scr, %rd_t0;
+    ld.global.cg.u64 %rd_sum, [%rd_optr];
+    mov.u64 %rd_t1, 0;
+    st.global.cg.u64 [%rd_optr], %rd_t1;
+    add.u64 %rd_optr, %rd_out, %rd_t0;
+    st.global.u64 [%rd_optr], %rd_sum;
     bra L_EXIT;
 
 L_SINGLE_CTA_OUT:
+    add.u64 %rd_optr, %rd_out, %rd_t0;
     cvt.u64.u32 %rd_sum, %r_sum;
     st.global.u64 [%rd_optr], %rd_sum;
 

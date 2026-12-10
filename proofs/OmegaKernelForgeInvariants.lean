@@ -2259,6 +2259,134 @@ theorem hist_wave3c_neg_control_even_stride_collides :
       brokenHistStride16 c1.val t.val = brokenHistStride16 c2.val t.val :=
   ⟨⟨0, by omega⟩, ⟨16, by omega⟩, by decide, fun t => by simp [brokenHistStride16]⟩
 
+/-!
+================================================================================
+SECTION 14: Wave-3d Formal Invariants (`histogram_v3` v8, `sort_v3` v5, `grayscale_v3` v4)
+Model-to-system links:
+  - `src/tracks/histogram_v3/omega_histogram.om` (single-launch ticketed flush)
+  - `src/tracks/sort_v3/omega_sort.om` (32-bit L2 status word + trivial-pass skip)
+  - `src/tracks/grayscale_v3/omega_grayscale.om` (persistent grid-stride warp partition)
+================================================================================
+-/
+
+/-- Theorem 14a (`histogram_v3` v8 Single-Launch Last-CTA Ticket Uniqueness):
+    Among `G > 0` CTAs receiving atomic ticket values `0, 1, ..., G - 1`,
+    there exists a UNIQUE ticket `t < G` satisfying `t = G - 1`. -/
+theorem hist_wave3d_single_launch_ticket_exact (G : Nat) (hG : 0 < G) :
+    ∃ t : Fin G, t.val = G - 1 ∧ ∀ y : Fin G, y.val = G - 1 → y = t := by
+  refine ⟨⟨G - 1, by omega⟩, rfl, ?_⟩
+  intro y hy
+  exact Fin.ext hy
+
+/-- Negative Control 14a: Comparing atomic ticket against `G` instead of `G - 1`
+    causes ZERO CTAs to ever flush the output buffer! -/
+theorem hist_wave3d_neg_control_offbyone_ticket_never_flushes (G : Nat) :
+    ∀ t : Fin G, t.val ≠ G := by
+  intro t
+  have ht := t.isLt
+  omega
+
+/-- 32-bit Onesweep L2-resident status word encoder (`state ∈ 0..3, val < 2^30`). -/
+def sortU32StatusPack (state val : Nat) : Nat :=
+  state * (2 ^ 30) + val
+
+/-- Theorem 14b (`sort_v3` v5 32-Bit L2 Status Word Exact Decoding):
+    For ALL `state < 4` and `val < 2^30` (over 1.07 billion keys),
+    `word / 2^30 = state` and `word % 2^30 = val` exactly. -/
+theorem sort_wave3d_u32_status_pack_bijection
+    (state val : Nat) (hs : state < 4) (hv : val < 2 ^ 30) :
+    sortU32StatusPack state val / (2 ^ 30) = state ∧
+    sortU32StatusPack state val % (2 ^ 30) = val ∧
+    sortU32StatusPack state val < 2 ^ 32 := by
+  unfold sortU32StatusPack
+  have hpos : 0 < 2 ^ 30 := by decide
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Nat.mul_comm state (2 ^ 30), Nat.mul_add_div hpos, Nat.div_eq_of_lt hv, Nat.add_zero]
+  · rw [Nat.mul_comm state (2 ^ 30), Nat.mul_add_mod, Nat.mod_eq_of_lt hv]
+  · have hpow : 4 * 2 ^ 30 = 2 ^ 32 := by decide
+    omega
+
+/-- Negative Control 14b: Passing `val = 2^30` with `state = 1` (`AGGREGATE`)
+    overflows into bit 31, falsely forging `state = 2` (`INCLUSIVE`)! -/
+theorem sort_wave3d_neg_control_u32_status_overflow_corrupts_state :
+    sortU32StatusPack 1 (2 ^ 30) / (2 ^ 30) = 2 := by
+  decide
+
+/-- Sum of a histogram over `0 .. m-1`. -/
+def histSum (c : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | m + 1 => histSum c m + c m
+
+private theorem histSum_ge_one (c : Nat → Nat) (m x : Nat) (hx : x < m) :
+    c x ≤ histSum c m := by
+  induction m with
+  | zero => omega
+  | succ k ih =>
+    unfold histSum
+    by_cases hxk : x = k
+    · subst hxk; omega
+    · have := ih (by omega); omega
+
+private theorem histSum_ge_pair (c : Nat → Nat) (m d b : Nat)
+    (hd : d < m) (hb : b < m) (hne : b ≠ d) :
+    c d + c b ≤ histSum c m := by
+  induction m with
+  | zero => omega
+  | succ k ih =>
+    unfold histSum
+    by_cases hdm : d = k
+    · subst hdm
+      have hle := histSum_ge_one c d b (by omega)
+      omega
+    · by_cases hbm : b = k
+      · subst hbm
+        have hle := histSum_ge_one c b d (by omega)
+        omega
+      · have := ih (by omega) (by omega)
+        omega
+
+/-- Theorem 14c (`sort_v3` v5 Trivial-Pass Skip Soundness):
+    If a 256-bin pass histogram sums to `n` and bin `d < 256` has count `n`,
+    then EVERY other bin `b < 256, b ≠ d` has count `0` (all keys share digit `d`). -/
+theorem sort_wave3d_trivial_pass_iff_single_bin
+    (c : Nat → Nat) (n d : Nat) (hd : d < 256)
+    (hsum : histSum c 256 = n) (hfull : c d = n) :
+    ∀ b : Nat, b < 256 → b ≠ d → c b = 0 := by
+  intro b hb hne
+  have hpair := histSum_ge_pair c 256 d b hd hb hne
+  omega
+
+/-- Theorem 14d (`grayscale_v3` v4 Persistent Grid-Stride Warp Partition + Tail):
+    For any active warp count `W > 0` and pixel count `N`, every bulk warp-tile
+    `t < N / 256` is visited uniquely once by warp `w = t % W` on iteration `k = t / W`,
+    and the bulk + CTA-0 tail partition covers all `N` pixels with zero overlap. -/
+theorem grayscale_wave3d_persistent_stride_partition (W N : Nat) (hW : 0 < W) :
+    (∀ t : Nat, t % W < W ∧ t % W + (t / W) * W = t) ∧
+    (∀ w1 w2 k1 k2 : Nat, w1 < W → w2 < W → w1 + k1 * W = w2 + k2 * W → w1 = w2 ∧ k1 = k2) ∧
+    ((N / 256) * 256 + N % 256 = N ∧ N % 256 < 256) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro t
+    refine ⟨Nat.mod_lt t hW, ?_⟩
+    have hdm := Nat.div_add_mod t W
+    rw [Nat.mul_comm] at hdm
+    omega
+  · intro w1 w2 k1 k2 hw1 hw2 heq
+    have hm1 : (w1 + k1 * W) % W = w1 := by
+      rw [Nat.add_comm, Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hw1]
+    have hm2 : (w2 + k2 * W) % W = w2 := by
+      rw [Nat.add_comm, Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hw2]
+    have hw : w1 = w2 := by rw [← hm1, heq, hm2]
+    subst hw
+    have hd1 : (w1 + k1 * W) / W = k1 := by
+      rw [Nat.add_comm, Nat.mul_comm, Nat.mul_add_div hW, Nat.div_eq_of_lt hw1, Nat.add_zero]
+    have hd2 : (w1 + k2 * W) / W = k2 := by
+      rw [Nat.add_comm, Nat.mul_comm, Nat.mul_add_div hW, Nat.div_eq_of_lt hw1, Nat.add_zero]
+    exact ⟨rfl, by rw [← hd1, heq, hd2]⟩
+  · refine ⟨?_, Nat.mod_lt N (by decide)⟩
+    have hdm := Nat.div_add_mod N 256
+    rw [Nat.mul_comm] at hdm
+    exact hdm
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -2349,3 +2477,10 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.hist_wave3c_prime17_bijective
 #print axioms OmegaKernelForgeInvariants.hist_wave3c_prime17_256_ctas_stagger
 #print axioms OmegaKernelForgeInvariants.hist_wave3c_neg_control_even_stride_collides
+
+#print axioms OmegaKernelForgeInvariants.hist_wave3d_single_launch_ticket_exact
+#print axioms OmegaKernelForgeInvariants.hist_wave3d_neg_control_offbyone_ticket_never_flushes
+#print axioms OmegaKernelForgeInvariants.sort_wave3d_u32_status_pack_bijection
+#print axioms OmegaKernelForgeInvariants.sort_wave3d_neg_control_u32_status_overflow_corrupts_state
+#print axioms OmegaKernelForgeInvariants.sort_wave3d_trivial_pass_iff_single_bin
+#print axioms OmegaKernelForgeInvariants.grayscale_wave3d_persistent_stride_partition

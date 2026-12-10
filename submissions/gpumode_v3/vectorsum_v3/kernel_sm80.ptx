@@ -232,7 +232,7 @@ L_warp0_shfl:
     shl.b64 %rd_off, %rd_off, 3;
     add.u64 %rd_addr, %rd_part, %rd_off;
     st.global.cg.f64 [%rd_addr], %fd_sum;
-    membar.gl;
+    fence.acq_rel.gpu;
     mov.u32 %r_one, 1;
     atom.acq_rel.gpu.global.add.u32 %r_old, [%rd_tick], %r_one;
     sub.u32 %r_glast, %r_gdim, 1;
@@ -248,7 +248,6 @@ L_wait_ticket:
     setp.eq.u32 %p0, %r_last, 0;
     @%p0 bra L_exit;
 
-    membar.gl;
     mov.f64 %fd_sum, 0d0000000000000000;
     mov.u32 %r_idx, %r_tid;
     setp.ge.u32 %p0, %r_idx, %r_gdim;

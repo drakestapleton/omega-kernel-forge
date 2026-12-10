@@ -79,10 +79,10 @@ _PTX_SM100A = b'''
     @%p0 bra L_tail_vec;
 
 L_main_loop:
-    ld.global.cs.v8.b32 {%v0,%v1,%v2,%v3,%v4,%v5,%v6,%v7}, [%rd_ptr];
-    ld.global.cs.v8.b32 {%v8,%v9,%v10,%v11,%v12,%v13,%v14,%v15}, [%rd_ptr+8192];
-    ld.global.cs.v8.b32 {%v16,%v17,%v18,%v19,%v20,%v21,%v22,%v23}, [%rd_ptr+16384];
-    ld.global.cs.v8.b32 {%v24,%v25,%v26,%v27,%v28,%v29,%v30,%v31}, [%rd_ptr+24576];
+    ld.global.cs.L2::256B.v8.b32 {%v0,%v1,%v2,%v3,%v4,%v5,%v6,%v7}, [%rd_ptr];
+    ld.global.cs.L2::256B.v8.b32 {%v8,%v9,%v10,%v11,%v12,%v13,%v14,%v15}, [%rd_ptr+8192];
+    ld.global.cs.L2::256B.v8.b32 {%v16,%v17,%v18,%v19,%v20,%v21,%v22,%v23}, [%rd_ptr+16384];
+    ld.global.cs.L2::256B.v8.b32 {%v24,%v25,%v26,%v27,%v28,%v29,%v30,%v31}, [%rd_ptr+24576];
     mov.b32 %f0, %v0; mov.b32 %f1, %v1; add.rn.f32 %f0, %f0, %f1;
     mov.b32 %f2, %v2; mov.b32 %f3, %v3; add.rn.f32 %f2, %f2, %f3;
     mov.b32 %f4, %v4; mov.b32 %f5, %v5; add.rn.f32 %f4, %f4, %f5;
@@ -263,7 +263,7 @@ L_warp0_shfl:
     shl.b64 %rd_off, %rd_off, 3;
     add.u64 %rd_addr, %rd_part, %rd_off;
     st.global.cg.f64 [%rd_addr], %fd_sum;
-    membar.gl;
+    fence.acq_rel.gpu;
     mov.u32 %r_one, 1;
     atom.acq_rel.gpu.global.add.u32 %r_old, [%rd_tick], %r_one;
     sub.u32 %r_glast, %r_gdim, 1;
@@ -279,7 +279,6 @@ L_wait_ticket:
     setp.eq.u32 %p0, %r_last, 0;
     @%p0 bra L_exit;
 
-    membar.gl;
     mov.f64 %fd_sum, 0d0000000000000000;
     mov.u32 %r_idx, %r_tid;
     setp.ge.u32 %p0, %r_idx, %r_gdim;
@@ -469,7 +468,6 @@ LT_loop:
     setp.ge.u64 %p0, %rd_ntile, %rd_ntiles;
     @%p0 bra LT_wait_prep;
 
-    fence.proxy.async.shared::cta;
     cvt.u64.u32 %rd_off, %r_nxts;
     shl.b64 %rd_addr, %rd_off, 3;
     mov.u64 %rd_mbar, tma_mbar;
@@ -648,7 +646,7 @@ LT_warp0_shfl:
     shl.b64 %rd_off, %rd_off, 3;
     add.u64 %rd_addr, %rd_part, %rd_off;
     st.global.cg.f64 [%rd_addr], %fd_sum;
-    membar.gl;
+    fence.acq_rel.gpu;
     mov.u32 %r_one, 1;
     atom.acq_rel.gpu.global.add.u32 %r_old, [%rd_tick], %r_one;
     sub.u32 %r_glast, %r_gdim, 1;
@@ -664,7 +662,6 @@ LT_wait_ticket:
     setp.eq.u32 %p0, %r_last, 0;
     @%p0 bra LT_exit;
 
-    membar.gl;
     mov.f64 %fd_sum, 0d0000000000000000;
     mov.u32 %r_idx, %r_tid;
     setp.ge.u32 %p0, %r_idx, %r_gdim;
@@ -998,7 +995,7 @@ L_warp0_shfl:
     shl.b64 %rd_off, %rd_off, 3;
     add.u64 %rd_addr, %rd_part, %rd_off;
     st.global.cg.f64 [%rd_addr], %fd_sum;
-    membar.gl;
+    fence.acq_rel.gpu;
     mov.u32 %r_one, 1;
     atom.acq_rel.gpu.global.add.u32 %r_old, [%rd_tick], %r_one;
     sub.u32 %r_glast, %r_gdim, 1;
@@ -1014,7 +1011,6 @@ L_wait_ticket:
     setp.eq.u32 %p0, %r_last, 0;
     @%p0 bra L_exit;
 
-    membar.gl;
     mov.f64 %fd_sum, 0d0000000000000000;
     mov.u32 %r_idx, %r_tid;
     setp.ge.u32 %p0, %r_idx, %r_gdim;
@@ -1161,7 +1157,7 @@ def _init_device(dev_idx: int):
     dev = torch.device(f"cuda:{dev_idx}")
     with torch.cuda.device(dev_idx):
         props = torch.cuda.get_device_properties(dev_idx)
-        sm_mult = 3 if _USE_TMA else 6
+        sm_mult = 2 if _USE_TMA else 6
         max_blocks = min(2048, max(1, props.multi_processor_count * sm_mult))
         partials = torch.empty(max_blocks, dtype=torch.float64, device=dev)
         ticket = torch.zeros(1, dtype=torch.int32, device=dev)
