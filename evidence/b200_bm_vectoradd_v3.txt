@@ -1,0 +1,39 @@
+Submitting to leaderboard: vectoradd_v3
+GPU: B200
+Mode: benchmark
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/vectoradd_v3/submission.py
+
+Waiting for results...
+Submission 982878 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 982878 status: running (0s)
+Submission 982878 status: running (5s)
+Submission 982878 status: running (10s)
+Submission 982878 status: running (15s)
+Submission 982878 status: running (20s)
+Submission 982878 status: succeeded - Modal B200 queue: 0 queued jobs (25s)
+
+seed: 54352; size: 16384
+ ⏱ 247 ± 0.3 µs
+ ⚡ 245 µs 🐌 277 µs
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "vectoradd_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-10T13:43:33.714138Z",
+      "mode": "benchmark",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-10T13:43:15.680752Z"
+    }
+  ],
+  "submission_id": 982878
+}

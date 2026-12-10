@@ -1,0 +1,43 @@
+Submitting to leaderboard: conv2d_v3
+GPU: B200
+Mode: benchmark
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/conv2d_v3/submission.py
+
+Waiting for results...
+Submission 982877 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 982877 status: running (0s)
+Submission 982877 status: running (5s)
+Submission 982877 status: running (10s)
+Submission 982877 status: running (15s)
+Submission 982877 status: succeeded - Modal B200 queue: 0 queued jobs (20s)
+Application error: Submission 982877 benchmark failed
+
+❌ seed: 6252; size: 256; batch: 1; channels: 128; kernelsize: 32 failed testing:
+mismatch found! custom implementation doesn't match reference: Number of mismatched elements: 4951 ERROR AT (0, 0, 9, 40): 2.08807373046875 2.091829299926758 ERROR AT (0, 0, 17, 108): 0.556854248046875 0.5590317845344543 ERROR AT (0, 0, 17, 187): -1.6804523468017578 -1.675345540046692 ERROR AT (0, 0, 18, 111): 1.9427490234375 1.9459679126739502 ERROR AT (0, 0, 22, 102): -0.11553955078125 -0.11688346415758133 ... and 4946 more mismatched elements.
+
+Failure diagnostics (benchmark on B200):
+Runtime stderr (exit code 112):
+/tmp/kernelbot-run-seph07u_/submission.py:2795: UserWarning: Could not parse CUBLAS_WORKSPACE_CONFIG, using default workspace size of 33554432 bytes. (Triggered internally at /pytorch/aten/src/ATen/cuda/CublasHandlePool.cpp:185.)
+  torch.bmm(x3, w3_t, out=p3)
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "conv2d_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-10T13:43:15.962410Z",
+      "mode": "benchmark",
+      "passed": false,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-10T13:43:02.635161Z"
+    }
+  ],
+  "submission_id": 982877
+}

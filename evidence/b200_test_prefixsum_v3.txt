@@ -1,0 +1,50 @@
+Submitting to leaderboard: prefixsum_v3
+GPU: B200
+Mode: test
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/prefixsum_v3/submission.py
+
+Waiting for results...
+Submission 982863 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 982863 status: running (0s)
+Submission 982863 status: running (5s)
+Submission 982863 status: succeeded - Modal B200 queue: 0 queued jobs (10s)
+
+✅ seed: 4242; size: 1023
+
+✅ seed: 5236; size: 1024
+
+✅ seed: 1001; size: 1025
+
+✅ seed: 5531; size: 2048
+
+✅ seed: 9173; size: 4096
+
+✅ seed: 4001; size: 4097; distribution: positive
+
+✅ seed: 4002; size: 4097; distribution: negative
+
+✅ seed: 4003; size: 4097; distribution: alternating
+
+✅ seed: 4004; size: 4097; distribution: sparse
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "prefixsum_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-10T13:37:14.862683Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-10T13:37:07.020771Z"
+    }
+  ],
+  "submission_id": 982863
+}

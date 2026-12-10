@@ -1,10 +1,16 @@
-# Omega Kernel Forge — Lean 4 Formal Invariants Verification Receipt
-timestamp_utc: 2026-12-10T12:37:31Z
-lean_binary: /Users/drakestapleton/.local/bin/lean
-lean_version: Lean (version 4.32.2, arm64-apple-darwin24.6.0, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)
+# Omega Kernel Forge — Lean 4 Formal Invariants Verification Receipt (Wave-3 Expanded)
+timestamp_utc: 2026-12-10T14:35:24Z
+spark_lean_binary: /home/drakestapleton/.elan/bin/lean
+spark_lean_version: Lean (version 4.36.0, aarch64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)
+local_lean_binary: /Users/drakestapleton/.local/bin/lean
+local_lean_version: Lean (version 4.32.2, arm64-apple-darwin24.6.0, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)
 proof_file: /Users/drakestapleton/workspace/omega-kernel-forge/proofs/OmegaKernelForgeInvariants.lean
-proof_sha256: 7fd083e5dae6a46bc52eb1b5211560a0de4755dab6ffb18a3dba239e25cb4a84
-command: lean -DwarningAsError=true /Users/drakestapleton/workspace/omega-kernel-forge/proofs/OmegaKernelForgeInvariants.lean
+proof_sha256: b6460049356aebdc904cf7826a12d5cdc5c33bf30c674e47a2584452707ca861
+spark_command: ssh spark 'PATH=$HOME/.elan/bin:$PATH taskset -c 0,1 nice -n 10 lean -DwarningAsError=true --stdin' < /Users/drakestapleton/workspace/omega-kernel-forge/proofs/OmegaKernelForgeInvariants.lean
+local_command: lean -DwarningAsError=true /Users/drakestapleton/workspace/omega-kernel-forge/proofs/OmegaKernelForgeInvariants.lean
+total_audited_declarations: 57
+positive_theorem_count: 43
+negative_control_count: 14
 sorry_count: 0
 native_decide_count: 0
 custom_axiom_count: 0
@@ -12,14 +18,14 @@ unsafe_extern_count: 0
 axioms: [propext, Classical.choice, Quot.sound]
 
 ## Model-to-System Links (Source Files)
-- sort_v3: src/tracks/sort_v3/omega_sort.om (lines 54, 68-74)
-- grayscale_v3: src/tracks/grayscale_v3/omega_grayscale.om (lines 78-81, 126-206)
-- matmul_v3: src/tracks/matmul_v3/omega_matmul.om (lines 671-724, 813-839)
-- conv2d_v3: src/tracks/conv2d_v3/omega_conv2d.om (lines 747-804)
+- sort_v3 (v1 + Wave-3 Eytzinger): src/tracks/sort_v3/omega_sort.om (lines 5-9, 28-33, 54, 68-74)
+- grayscale_v3 (v1 + Wave-3 Shot-11): src/tracks/grayscale_v3/omega_grayscale.om (lines 4, 26-30, 78-81, 126-206)
+- matmul_v3 (v1 + Wave-3 2SM): src/tracks/matmul_v3/omega_matmul.om (lines 671-724, 813-839, 1195-1242)
+- conv2d_v3 (v1 + Wave-3 Shot-3 Ozaki): src/tracks/conv2d_v3/omega_conv2d.om (lines 89-90, 747-804, 926-937)
 - prefixsum_v3: src/tracks/prefixsum_v3/omega_prefixsum.om (lines 576-588, 689-690, 801-827)
 - histogram_v3: src/tracks/histogram_v3/omega_histogram.om (lines 76-78, 372, 402-404)
 
-## Broken-Model Negative Controls (9 Machine-Checked Refutations)
+## Broken-Model Negative Controls (14 Machine-Checked Refutations)
 - negative_control sort_neg_control_raw_u32_violates_order: REFUTED (raw UInt32 violates -1.0f32 < +1.0f32: 0xBF800000 > 0x3F800000)
 - negative_control gray_neg_control_unswizzled_stride8_bank_conflict: REFUTED (unswizzled stride-8 hits same SMEM bank for lanes 0 and 1)
 - negative_control gray_neg_control_unswizzled_sts128_bank_conflict: REFUTED (unswizzled STS.128 stride-2 hits same SMEM bank for lanes 0 and 4)
@@ -27,10 +33,15 @@ axioms: [propext, Classical.choice, Quot.sound]
 - negative_control matmul_neg_control_unswizzled_col_bank_conflict: REFUTED (unswizzled ldmatrix column hits same SMEM bank for rows 0 and 1)
 - negative_control matmul_neg_control_serpentine_no_clamp_oob: REFUTED (unclamped GROUP_M=8 maps pid=61 < 13*7 out of bounds pm >= 13)
 - negative_control conv2d_neg_control_wraparound_past_valid: REFUTED (y = 64 - K + 1, dy = K - 1 wraps modulo 64: 0 != 64)
+- negative_control conv2d_neg_control_wraparound_witness: REFUTED (K=3, y=62, dy=2 wraps modulo 64: 0 != 64)
 - negative_control prefixsum_neg_control_1bit_shift_collides: REFUTED (epoch*2+state collides across epochs: (0,2) == (1,0) == 2)
 - negative_control histogram_neg_control_factor4_overcounts: REFUTED (popc(m)+4*popc(m&um) overcounts uniform lane: 5 != 4)
+- negative_control gray_wave3_neg_control_wrong_stride_not_bijective: REFUTED (stride-2 warp shuffle (2*l+k)%32 collides lanes 0 and 16)
+- negative_control conv2d_ozaki_neg_control_wrong_scale_1024: REFUTED (1024 != 64*32 and 1024*(1/64)*(1/32) != 1)
+- negative_control sort_eytzinger_neg_control_8steps_cannot_cover_512: REFUTED (8 steps max idx 511 cannot reach bucket 256..511)
+- negative_control matmul_wave3_neg_control_nonbijective_mask_collides: REFUTED (bitwise OR c ||| (r%8) collides r=1, c1=0, c2=1)
 
-## Kernel Verification & #print axioms Output
+## Spark Lean 4.36.0 Kernel Verification & #print axioms Output
 'OmegaKernelForgeInvariants.sort_encode_decode_left' depends on axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.sort_encode_decode_right' depends on axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.sort_encode_preserves_order' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -67,13 +78,42 @@ axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.histogram_uniform_word_16843009_iff' depends on axioms: [propext, Quot.sound]
 'OmegaKernelForgeInvariants.histogram_warp_rle_conservation_fn' depends on axioms: [propext, Quot.sound]
 'OmegaKernelForgeInvariants.histogram_warp_rle_conservation_mask' depends on axioms: [propext, Quot.sound]
-'OmegaKernelForgeInvariants.histogram_full_128B_warp_conservation' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.histogram_full_128B_warp_conservation' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'OmegaKernelForgeInvariants.histogram_neg_control_factor4_overcounts' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_wave3_256_mod_3' does not depend on any axioms
+'OmegaKernelForgeInvariants.gray_wave3_shfl_lane_bijective' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_wave3_256x3_transpose_bijective' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_wave3_shfl_dest_bijective' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_wave3_neg_control_wrong_stride_not_bijective' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.conv2d_ozaki_prescale_nat' does not depend on any axioms
+'OmegaKernelForgeInvariants.conv2d_ozaki_prescale_rat' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.conv2d_ozaki_2slice_decomp_int' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.conv2d_ozaki_2slice_prescaled_rat' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'OmegaKernelForgeInvariants.conv2d_ozaki_neg_control_wrong_scale_1024' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'OmegaKernelForgeInvariants.sort_eytzinger_9step_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.sort_eytzinger_9step_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.sort_eytzinger_9step_surjective' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.sort_eytzinger_neg_control_8steps_cannot_cover_512' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'OmegaKernelForgeInvariants.matmul_2sm_cluster_256x256_bijective' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.matmul_2sm_cta_ranks_disjoint' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.matmul_tma_swz128B_involutive' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.matmul_tma_swz128B_zero_bank_conflicts' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.matmul_wave3_neg_control_nonbijective_mask_collides' depends on axioms: [propext,
+ Quot.sound]
 
 ## Verification Verdict
-exit_code: 0
+spark_exit_code: 0
+local_exit_code: 0
 sorryAx_occurrences: 0
 ofReduceBool_occurrences: 0
 trustCompiler_occurrences: 0
-broken_model_controls: 9 REFUTED (PASS)
+broken_model_controls: 14 REFUTED (PASS)
 status: PROVED

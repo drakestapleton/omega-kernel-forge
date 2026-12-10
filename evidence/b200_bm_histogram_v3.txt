@@ -1,0 +1,38 @@
+Submitting to leaderboard: histogram_v3
+GPU: B200
+Mode: benchmark
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/histogram_v3/submission.py
+
+Waiting for results...
+Submission 982881 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 982881 status: running (0s)
+Submission 982881 status: running (5s)
+Submission 982881 status: running (10s)
+Submission 982881 status: running (15s)
+Submission 982881 status: succeeded - Modal B200 queue: 0 queued jobs (20s)
+
+seed: 8841; size: 10485760; contention: 10
+ ⏱ 42.5 ± 0.45 µs
+ ⚡ 41.8 µs 🐌 87.1 µs
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "histogram_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-10T13:43:53.190623Z",
+      "mode": "benchmark",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-10T13:43:35.539743Z"
+    }
+  ],
+  "submission_id": 982881
+}

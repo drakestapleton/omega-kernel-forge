@@ -1,0 +1,82 @@
+Submitting to leaderboard: grayscale_v3
+GPU: B200
+Mode: leaderboard
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/grayscale_v3/submission.py
+
+Waiting for results...
+Submission 982874 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 982874 status: running (0s)
+Submission 982874 status: running (5s)
+Submission 982874 status: running (10s)
+Submission 982874 status: running (15s)
+Submission 982874 status: succeeded - Modal B200 queue: 0 queued jobs (20s)
+
+Geomean score (public) on B200: 0.0006489628762006759 s
+Geomean score (secret) on B200: 0.0006535812659961422 s
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "grayscale_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-10T13:39:37.310290Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-10T13:39:32.639684Z"
+    },
+    {
+      "end_time": "2026-12-10T13:39:42.387117Z",
+      "mode": "benchmark",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-10T13:39:37.310541Z"
+    },
+    {
+      "end_time": "2026-12-10T13:39:48.590843Z",
+      "mode": "leaderboard",
+      "passed": true,
+      "runner": "B200",
+      "score": 0.0006489628762006759,
+      "secret": false,
+      "start_time": "2026-12-10T13:39:42.387415Z"
+    },
+    {
+      "end_time": "2026-12-10T13:39:38.111504Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": true,
+      "start_time": "2026-12-10T13:39:32.617072Z"
+    },
+    {
+      "end_time": "2026-12-10T13:39:43.463864Z",
+      "mode": "benchmark",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": true,
+      "start_time": "2026-12-10T13:39:38.111815Z"
+    },
+    {
+      "end_time": "2026-12-10T13:39:49.554926Z",
+      "mode": "leaderboard",
+      "passed": true,
+      "runner": "B200",
+      "score": 0.0006535812659961422,
+      "secret": true,
+      "start_time": "2026-12-10T13:39:43.464135Z"
+    }
+  ],
+  "submission_id": 982874
+}

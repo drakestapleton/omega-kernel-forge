@@ -1,0 +1,20 @@
+Submitting to leaderboard: conv2d_v3
+GPU: B200
+Mode: leaderboard
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/conv2d_v3/submission.py
+
+Waiting for results...
+Submission 982876 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 982876 status: running (0s)
+Submission 982876 status: running (5s)
+Submission 982876 status: running (10s)
+Submission 982876 status: running (15s)
+Submission 982876 status: running - Modal B200 queue: 0 queued jobs (20s)
+Submission 982876 status: running - Modal B200 queue: 0 queued jobs (25s)
+Submission 982876 status: failed - Modal B200 queue: 0 queued jobs (30s)
+Application error: Submission 982876 failed: ranked validation failed on B200; submission will not appear on the leaderboard
+
+Failure diagnostics (benchmark on B200):
+Runtime stderr (exit code 112):
+/tmp/kernelbot-run-14rndbrd/submission.py:2795: UserWarning: Could not parse CUBLAS_WORKSPACE_CONFIG, using default workspace size of 33554432 bytes. (Triggered internally at /pytorch/aten/src/ATen/cuda/CublasHandlePool.cpp:185.)
+  torch.bmm(x3, w3_t, out=p3)

@@ -1,0 +1,55 @@
+Submitting to leaderboard: matmul_v3
+GPU: B200
+Mode: test
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/matmul_v3/submission.py
+
+Waiting for results...
+Submission 982875 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 982875 status: running (0s)
+Submission 982875 status: running (5s)
+Submission 982875 status: running (10s)
+Submission 982875 status: running (15s)
+Submission 982875 status: succeeded - Modal B200 queue: 0 queued jobs (20s)
+Application error: Submission 982875 test failed
+
+❌ k: 64; m: 64; n: 64; seed: 53124
+> mismatch found! custom implementation doesn't match reference: Number of mismatched elements: 2 ERROR AT (5, 44): 15.5703125 15.5625 ERROR AT (63, 62): 15.765625 15.7578125
+
+❌ k: 128; m: 128; n: 128; seed: 3321
+> mismatch found! custom implementation doesn't match reference: Number of mismatched elements: 14 ERROR AT (3, 46): 34.46875 34.4375 ERROR AT (30, 107): 27.5625 27.546875 ERROR AT (34, 93): 29.234375 29.21875 ERROR AT (41, 54): 29.71875 29.703125 ERROR AT (50, 97): 28.171875 28.15625 ... and 9 more mismatched elements.
+
+❌ k: 256; m: 256; n: 256; seed: 1200
+> mismatch found! custom implementation doesn't match reference: Number of mismatched elements: 92 ERROR AT (2, 173): 63.75 63.71875 ERROR AT (4, 7): 62.53125 62.5 ERROR AT (9, 189): 63.6875 63.65625 ERROR AT (10, 100): 64.8125 64.75 ERROR AT (11, 149): 61.5 61.46875 ... and 87 more mismatched elements.
+
+❌ k: 32; m: 32; n: 512; seed: 32523
+> mismatch found! custom implementation doesn't match reference: Number of mismatched elements: 4 ERROR AT (1, 483): 8.9296875 8.921875 ERROR AT (4, 247): 7.796875 7.79296875 ERROR AT (4, 433): 9.078125 9.0703125 ERROR AT (20, 445): 6.42578125 6.421875
+
+❌ k: 64; m: 64; n: 1024; seed: 4327
+> mismatch found! custom implementation doesn't match reference: Number of mismatched elements: 10 ERROR AT (15, 338): 17.796875 17.78125 ERROR AT (17, 74): 18.109375 18.09375 ERROR AT (27, 788): 16.6875 16.671875 ERROR AT (29, 227): 17.0 16.984375 ERROR AT (37, 590): 13.765625 13.7578125 ... and 5 more mismatched elements.
+
+Failure diagnostics (test on B200):
+Runtime stderr (exit code 112):
+/tmp/kernelbot-run-nj196z5g/reference.py:20: UserWarning: Could not parse CUBLAS_WORKSPACE_CONFIG, using default workspace size of 33554432 bytes. (Triggered internally at /pytorch/aten/src/ATen/cuda/CublasHandlePool.cpp:185.)
+  return a @ b
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "matmul_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-10T13:40:11.824863Z",
+      "mode": "test",
+      "passed": false,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-10T13:39:55.050004Z"
+    }
+  ],
+  "submission_id": 982875
+}

@@ -1,0 +1,41 @@
+Submitting to leaderboard: vectorsum_v3
+GPU: B200
+Mode: test
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/vectorsum_v3/submission.py
+
+Waiting for results...
+Submission 982865 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 982865 status: running (0s)
+Submission 982865 status: succeeded - Modal B200 queue: 0 queued jobs (5s)
+
+✅ seed: 4242; size: 1023
+
+✅ seed: 5236; size: 1024
+
+✅ seed: 1001; size: 1025
+
+✅ seed: 5531; size: 2048
+
+✅ seed: 9173; size: 4096
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "vectorsum_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-10T13:37:27.978382Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-10T13:37:23.192494Z"
+    }
+  ],
+  "submission_id": 982865
+}

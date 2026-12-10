@@ -1,0 +1,38 @@
+Submitting to leaderboard: grayscale_v3
+GPU: B200
+Mode: test
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/grayscale_v3/submission.py
+
+Waiting for results...
+Submission 982867 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 982867 status: running (0s)
+Submission 982867 status: running (5s)
+Submission 982867 status: succeeded - Modal B200 queue: 0 queued jobs (10s)
+
+✅ seed: 1001; size: 128
+
+✅ seed: 5531; size: 256
+
+✅ seed: 9173; size: 512
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "grayscale_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-10T13:37:40.048850Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-10T13:37:34.877946Z"
+    }
+  ],
+  "submission_id": 982867
+}

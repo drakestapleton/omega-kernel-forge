@@ -16,14 +16,15 @@
 
     .reg .pred %p<4>;
     .reg .b32 %v<16>;
+    .reg .f32 %f<8>;
+    .reg .f32 %f_out;
     .reg .b32 %r_lo, %r_hi, %r_slo, %r_shi;
     .reg .u32 %r_tid, %r_bid, %r_gdim, %r_lane, %r_warp;
     .reg .u32 %r_old, %r_glast, %r_last, %r_idx, %r_tmp, %r_one, %r_zero;
     .reg .u64 %rd_in, %rd_out, %rd_part, %rd_tick, %rd_n;
-    .reg .u64 %rd_ntiles, %rd_tile, %rd_stride, %rd_ptr, %rd_off;
-    .reg .u64 %rd_tstart, %rd_tvec, %rd_idx, %rd_gstep, %rd_rem, %rd_addr;
-    .reg .f32 %f_0, %f_1, %f_out;
-    .reg .f64 %fd_acc0, %fd_acc1, %fd_d0, %fd_d1, %fd_sum, %fd_other;
+    .reg .u64 %rd_ntiles, %rd_ptr, %rd_end, %rd_gstep, %rd_off;
+    .reg .u64 %rd_tstart, %rd_tvec, %rd_idx, %rd_rem, %rd_addr;
+    .reg .f64 %fd_acc, %fd_d0, %fd_sum, %fd_other;
 
     ld.param.u64 %rd_in, [p_in];
     ld.param.u64 %rd_out, [p_out];
@@ -37,8 +38,7 @@
     and.b32 %r_lane, %r_tid, 31;
     shr.u32 %r_warp, %r_tid, 5;
 
-    mov.f64 %fd_acc0, 0d0000000000000000;
-    mov.f64 %fd_acc1, 0d0000000000000000;
+    mov.f64 %fd_acc, 0d0000000000000000;
 
     setp.eq.u64 %p0, %rd_n, 0;
     @%p0 bra L_reduce_cta;
@@ -48,36 +48,39 @@
     @%p0 bra L_unaligned;
 
     shr.u64 %rd_ntiles, %rd_n, 12;
-    cvt.u64.u32 %rd_tile, %r_bid;
-    cvt.u64.u32 %rd_stride, %r_gdim;
-    setp.ge.u64 %p0, %rd_tile, %rd_ntiles;
-    @%p0 bra L_tail_vec;
-
+    shl.b64 %rd_end, %rd_ntiles, 14;
+    add.u64 %rd_end, %rd_end, %rd_in;
+    cvt.u64.u32 %rd_ptr, %r_bid;
+    shl.b64 %rd_ptr, %rd_ptr, 14;
     cvt.u64.u32 %rd_off, %r_tid;
     shl.b64 %rd_off, %rd_off, 4;
-    shl.b64 %rd_ptr, %rd_tile, 14;
     add.u64 %rd_ptr, %rd_ptr, %rd_in;
     add.u64 %rd_ptr, %rd_ptr, %rd_off;
-    shl.b64 %rd_gstep, %rd_stride, 14;
+    cvt.u64.u32 %rd_gstep, %r_gdim;
+    shl.b64 %rd_gstep, %rd_gstep, 14;
+    setp.ge.u64 %p0, %rd_ptr, %rd_end;
+    @%p0 bra L_tail_vec;
 
 L_main_loop:
-    ld.global.nc.v4.b32 {%v0,%v1,%v2,%v3}, [%rd_ptr];
-    ld.global.nc.v4.b32 {%v4,%v5,%v6,%v7}, [%rd_ptr+4096];
-    ld.global.nc.v4.b32 {%v8,%v9,%v10,%v11}, [%rd_ptr+8192];
-    ld.global.nc.v4.b32 {%v12,%v13,%v14,%v15}, [%rd_ptr+12288];
-
-    mov.b32 %f_0, %v0;  mov.b32 %f_1, %v1;  cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
-    mov.b32 %f_0, %v2;  mov.b32 %f_1, %v3;  cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
-    mov.b32 %f_0, %v4;  mov.b32 %f_1, %v5;  cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
-    mov.b32 %f_0, %v6;  mov.b32 %f_1, %v7;  cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
-    mov.b32 %f_0, %v8;  mov.b32 %f_1, %v9;  cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
-    mov.b32 %f_0, %v10; mov.b32 %f_1, %v11; cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
-    mov.b32 %f_0, %v12; mov.b32 %f_1, %v13; cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
-    mov.b32 %f_0, %v14; mov.b32 %f_1, %v15; cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
-
-    add.u64 %rd_tile, %rd_tile, %rd_stride;
+    ld.global.cs.v4.b32 {%v0,%v1,%v2,%v3}, [%rd_ptr];
+    ld.global.cs.v4.b32 {%v4,%v5,%v6,%v7}, [%rd_ptr+4096];
+    ld.global.cs.v4.b32 {%v8,%v9,%v10,%v11}, [%rd_ptr+8192];
+    ld.global.cs.v4.b32 {%v12,%v13,%v14,%v15}, [%rd_ptr+12288];
+    mov.b32 %f0, %v0; mov.b32 %f1, %v1; add.rn.f32 %f0, %f0, %f1;
+    mov.b32 %f2, %v2; mov.b32 %f3, %v3; add.rn.f32 %f2, %f2, %f3;
+    mov.b32 %f4, %v4; mov.b32 %f5, %v5; add.rn.f32 %f4, %f4, %f5;
+    mov.b32 %f6, %v6; mov.b32 %f7, %v7; add.rn.f32 %f6, %f6, %f7;
+    add.rn.f32 %f0, %f0, %f2; add.rn.f32 %f4, %f4, %f6; add.rn.f32 %f0, %f0, %f4;
+    mov.b32 %f1, %v8; mov.b32 %f2, %v9; add.rn.f32 %f1, %f1, %f2;
+    mov.b32 %f3, %v10; mov.b32 %f4, %v11; add.rn.f32 %f3, %f3, %f4;
+    mov.b32 %f5, %v12; mov.b32 %f6, %v13; add.rn.f32 %f5, %f5, %f6;
+    mov.b32 %f7, %v14; mov.b32 %f2, %v15; add.rn.f32 %f7, %f7, %f2;
+    add.rn.f32 %f1, %f1, %f3; add.rn.f32 %f5, %f5, %f7; add.rn.f32 %f1, %f1, %f5;
+    add.rn.f32 %f0, %f0, %f1;
+    cvt.f64.f32 %fd_d0, %f0;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
     add.u64 %rd_ptr, %rd_ptr, %rd_gstep;
-    setp.lt.u64 %p0, %rd_tile, %rd_ntiles;
+    setp.lt.u64 %p0, %rd_ptr, %rd_end;
     @%p0 bra L_main_loop;
 
 L_tail_vec:
@@ -101,9 +104,12 @@ L_tail_vec:
 L_tail_vec_loop:
     shl.b64 %rd_addr, %rd_idx, 4;
     add.u64 %rd_addr, %rd_addr, %rd_in;
-    ld.global.nc.v4.b32 {%v0,%v1,%v2,%v3}, [%rd_addr];
-    mov.b32 %f_0, %v0; mov.b32 %f_1, %v1; cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
-    mov.b32 %f_0, %v2; mov.b32 %f_1, %v3; cvt.f64.f32 %fd_d0, %f_0; cvt.f64.f32 %fd_d1, %f_1; add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0; add.rn.f64 %fd_acc1, %fd_acc1, %fd_d1;
+    ld.global.cs.v4.b32 {%v0,%v1,%v2,%v3}, [%rd_addr];
+    mov.b32 %f0, %v0; mov.b32 %f1, %v1; add.rn.f32 %f0, %f0, %f1;
+    mov.b32 %f2, %v2; mov.b32 %f3, %v3; add.rn.f32 %f2, %f2, %f3;
+    add.rn.f32 %f0, %f0, %f2;
+    cvt.f64.f32 %fd_d0, %f0;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
     add.u64 %rd_idx, %rd_idx, %rd_gstep;
     setp.lt.u64 %p0, %rd_idx, %rd_tvec;
     @%p0 bra L_tail_vec_loop;
@@ -119,9 +125,9 @@ L_tail_scalar:
     add.u64 %rd_idx, %rd_tstart, %rd_off;
     shl.b64 %rd_addr, %rd_idx, 2;
     add.u64 %rd_addr, %rd_addr, %rd_in;
-    ld.global.nc.f32 %f_0, [%rd_addr];
-    cvt.f64.f32 %fd_d0, %f_0;
-    add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0;
+    ld.global.cs.f32 %f0, [%rd_addr];
+    cvt.f64.f32 %fd_d0, %f0;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
     bra L_reduce_cta;
 
 L_unaligned:
@@ -137,15 +143,15 @@ L_unaligned:
 L_unaligned_loop:
     shl.b64 %rd_addr, %rd_idx, 2;
     add.u64 %rd_addr, %rd_addr, %rd_in;
-    ld.global.nc.f32 %f_0, [%rd_addr];
-    cvt.f64.f32 %fd_d0, %f_0;
-    add.rn.f64 %fd_acc0, %fd_acc0, %fd_d0;
+    ld.global.cs.f32 %f0, [%rd_addr];
+    cvt.f64.f32 %fd_d0, %f0;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
     add.u64 %rd_idx, %rd_idx, %rd_gstep;
     setp.lt.u64 %p0, %rd_idx, %rd_n;
     @%p0 bra L_unaligned_loop;
 
 L_reduce_cta:
-    add.rn.f64 %fd_sum, %fd_acc0, %fd_acc1;
+    mov.f64 %fd_sum, %fd_acc;
 
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;

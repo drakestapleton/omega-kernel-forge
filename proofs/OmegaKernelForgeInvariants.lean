@@ -409,16 +409,15 @@ private theorem graySwzNat_cases (q : Nat) :
     rw [Nat.shiftRight_eq_div_pow, Nat.and_one_is_mod]
   rw [hbit]
   by_cases h8 : (q / 8) % 2 = 0
-  · rw [if_pos h8, h8]
-    simp
-  · rw [if_neg h8]
+  · simp [h8]
+  · simp only [h8, ↓reduceIte]
     have h81 : (q / 8) % 2 = 1 := by omega
     rw [h81]
     apply Nat.eq_of_testBit_eq
     intro i
     rw [Nat.testBit_xor]
     by_cases hq2 : q % 2 = 0
-    · rw [if_pos hq2]
+    · simp only [hq2, ↓reduceIte]
       by_cases hi0 : i = 0
       · subst hi0
         rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq,
@@ -440,7 +439,7 @@ private theorem graySwzNat_cases (q : Nat) :
         rw [hpow, ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul]
         have : (q + 1) / 2 = q / 2 := by omega
         rw [this]
-    · rw [if_neg hq2]
+    · simp only [hq2, ↓reduceIte]
       by_cases hi0 : i = 0
       · subst hi0
         rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq,
@@ -1394,6 +1393,545 @@ theorem histogram_neg_control_factor4_overcounts :
       popc32Mask m + 4 * popc32Mask (m &&& um) ≠ warpRleContribSum m um :=
   ⟨1, 1, by decide⟩
 
+
+/-!
+================================================================================
+SECTION 7: `grayscale_v3` Wave-3 (Shot-11) — Warp-Algebraic Transpose Bijection
+Model-to-system link: `src/tracks/grayscale_v3/omega_grayscale.om`
+  Zero-SMEM 3x `LDG.256` (256 pixels x 3 RGB = 768 floats/warp) + 14x `shfl.sync.idx.b32`
+  with lane shuffle indices `(3 * lane + k) & 31` (`k ∈ {0, 1, 2}`, lines 4, 26–30).
+================================================================================
+-/
+
+/-- Theorem 7a: Fundamental residue identity `256 % 3 = 1` (each 256-float `LDG.256`
+    load advances the RGB channel phase by `+1 mod 3`) and `gcd(3, 32) = 1`. -/
+theorem gray_wave3_256_mod_3 : 256 % 3 = 1 ∧ Nat.gcd 3 32 = 1 :=
+  ⟨rfl, rfl⟩
+
+/-- Warp lane shuffle map `l ↦ (3 * l + k) % 32` for `k : Fin 3` (`u9, u10, u11`). -/
+def grayWave3ShflLane (k : Fin 3) (l : Fin 32) : Fin 32 :=
+  ⟨(3 * l.val + k.val) % 32, Nat.mod_lt _ (by omega)⟩
+
+/-- Explicit inverse warp lane map `m ↦ (11 * (m + 32 - k)) % 32` (`3 * 11 ≡ 1 mod 32`). -/
+def grayWave3ShflLaneInv (k : Fin 3) (m : Fin 32) : Fin 32 :=
+  ⟨(11 * (m.val + 32 - k.val)) % 32, Nat.mod_lt _ (by omega)⟩
+
+/-- Theorem 7b: For every channel offset `k : Fin 3`, `l ↦ (3 * l + k) % 32` is
+    a bijection on `Fin 32` (left & right inverse with `grayWave3ShflLaneInv`). -/
+theorem gray_wave3_shfl_lane_bijective :
+    ∀ (k : Fin 3),
+      (∀ l : Fin 32, grayWave3ShflLaneInv k (grayWave3ShflLane k l) = l) ∧
+      (∀ m : Fin 32, grayWave3ShflLane k (grayWave3ShflLaneInv k m) = m) := by
+  intro k
+  refine ⟨?_, ?_⟩
+  · intro l
+    apply Fin.ext
+    dsimp only [grayWave3ShflLaneInv, grayWave3ShflLane]
+    have hk := k.isLt
+    have hl := l.isLt
+    omega
+  · intro m
+    apply Fin.ext
+    dsimp only [grayWave3ShflLaneInv, grayWave3ShflLane]
+    have hk := k.isLt
+    have hm := m.isLt
+    omega
+
+/-- Forward warp-algebraic map from `(pixel : Fin 256, channel : Fin 3)` to the
+    3x `LDG.256` coordinate `(loadPass : Fin 3, lane : Fin 32, word : Fin 8)`. -/
+def grayRgbToWarpLoad (p : Fin 256) (c : Fin 3) : Fin 3 × Fin 32 × Fin 8 :=
+  let idx := 3 * p.val + c.val
+  (⟨idx / 256, by have := p.isLt; have := c.isLt; omega⟩,
+   ⟨(idx % 256) / 8, by omega⟩,
+   ⟨idx % 8, by omega⟩)
+
+/-- Inverse map from `(loadPass : Fin 3, lane : Fin 32, word : Fin 8)` back to
+    `(pixel : Fin 256, channel : Fin 3)`. -/
+def grayWarpLoadToRgb (t : Fin 3 × Fin 32 × Fin 8) : Fin 256 × Fin 3 :=
+  let idx := t.1.val * 256 + t.2.1.val * 8 + t.2.2.val
+  (⟨idx / 3, by have := t.1.isLt; have := t.2.1.isLt; have := t.2.2.isLt; omega⟩,
+   ⟨idx % 3, by omega⟩)
+
+/-- Theorem 7c: The 3x `LDG.256` warp-algebraic RGB transpose covers ALL
+    `256 × 3 = 768` pixel-channel coordinates bijectively (zero gaps, zero duplicates). -/
+theorem gray_wave3_256x3_transpose_bijective :
+    (∀ (p : Fin 256) (c : Fin 3), grayWarpLoadToRgb (grayRgbToWarpLoad p c) = (p, c)) ∧
+    (∀ (t : Fin 3 × Fin 32 × Fin 8),
+      let r := grayWarpLoadToRgb t
+      grayRgbToWarpLoad r.1 r.2 = t) := by
+  refine ⟨?_, ?_⟩
+  · intro p c
+    unfold grayWarpLoadToRgb grayRgbToWarpLoad
+    dsimp only
+    have hp := p.isLt
+    have hc := c.isLt
+    apply Prod.ext <;> apply Fin.ext <;> dsimp only <;> omega
+  · intro ⟨lp, ln, wd⟩
+    unfold grayWarpLoadToRgb grayRgbToWarpLoad
+    dsimp only
+    have hlp := lp.isLt
+    have hln := ln.isLt
+    have hwd := wd.isLt
+    apply Prod.ext
+    · apply Fin.ext; dsimp only; omega
+    · apply Prod.ext <;> apply Fin.ext <;> dsimp only <;> omega
+
+/-- Full `(lane, k) : Fin 32 × Fin 3 → Fin 32 × Fin 3` shuffle destination bijection
+    (`((3 * l + k) % 32, (3 * l + k) / 32)`). -/
+def grayWave3ShflDest (l : Fin 32) (k : Fin 3) : Fin 32 × Fin 3 :=
+  (⟨(3 * l.val + k.val) % 32, by omega⟩,
+   ⟨(3 * l.val + k.val) / 32, by have := l.isLt; have := k.isLt; omega⟩)
+
+def grayWave3ShflDestInv (dst : Fin 32 × Fin 3) : Fin 32 × Fin 3 :=
+  let flat := dst.2.val * 32 + dst.1.val
+  (⟨flat / 3, by have := dst.1.isLt; have := dst.2.isLt; omega⟩,
+   ⟨flat % 3, by omega⟩)
+
+/-- Theorem 7d: All `32 × 3 = 96` `(lane, channel-slot)` output shuffle targets
+    are covered bijectively by `((3 * l + k) % 32, (3 * l + k) / 32)`. -/
+theorem gray_wave3_shfl_dest_bijective :
+    (∀ (l : Fin 32) (k : Fin 3), grayWave3ShflDestInv (grayWave3ShflDest l k) = (l, k)) ∧
+    (∀ (dst : Fin 32 × Fin 3),
+      let r := grayWave3ShflDestInv dst
+      grayWave3ShflDest r.1 r.2 = dst) := by
+  refine ⟨?_, ?_⟩
+  · intro l k
+    unfold grayWave3ShflDestInv grayWave3ShflDest
+    dsimp only
+    have hl := l.isLt
+    have hk := k.isLt
+    apply Prod.ext <;> apply Fin.ext <;> dsimp only <;> omega
+  · intro ⟨m, seg⟩
+    unfold grayWave3ShflDestInv grayWave3ShflDest
+    dsimp only
+    have hm := m.isLt
+    have hseg := seg.isLt
+    apply Prod.ext <;> apply Fin.ext <;> dsimp only <;> omega
+
+/-- Negative Control 7: A broken even-stride warp shuffle `(2 * l + k) % 32`
+    (where `gcd(2, 32) = 2 ≠ 1`) FAILS injectivity on `Fin 32`
+    (`lane 0` and `lane 16` collide on every channel `k`). -/
+theorem gray_wave3_neg_control_wrong_stride_not_bijective :
+    ∃ (k : Fin 3) (l1 l2 : Fin 32), l1 ≠ l2 ∧
+      (2 * l1.val + k.val) % 32 = (2 * l2.val + k.val) % 32 :=
+  ⟨⟨0, by omega⟩, ⟨0, by omega⟩, ⟨16, by omega⟩, by decide, by decide⟩
+
+
+/-!
+================================================================================
+SECTION 8: `conv2d_v3` Wave-3 (Shot-3) — Ozaki 2-Slice Exact Prescaling Identity
+Model-to-system link: `src/tracks/conv2d_v3/omega_conv2d.om`
+  `omega_fft2d_r2c_64_ozaki` (lines 89–90, scale `1/64` input, `1/32` kernel,
+  2-slice FP16 split with factor `2048 = 2^11`, `ozaki_prod` lines 926–937).
+================================================================================
+-/
+
+/-- Theorem 8a: Exact integer prescaling identity `2048 = 64 * 32`. -/
+theorem conv2d_ozaki_prescale_nat : 2048 = 64 * 32 := rfl
+
+private theorem rat_nat_ne_zero (n : Nat) (h : n ≠ 0) : ((n : Int) : Rat) ≠ 0 := by
+  intro heq
+  have hnum := congrArg Rat.num heq
+  change (n : Int) = 0 at hnum
+  omega
+
+private theorem rat_mul_one_div_self (n : Nat) (h : n ≠ 0) :
+    ((n : Int) : Rat) * (1 / ((n : Int) : Rat)) = 1 := by
+  rw [Rat.div_def, Rat.one_mul]
+  exact Rat.mul_inv_cancel _ (rat_nat_ne_zero n h)
+
+/-- Theorem 8b: Exact rational prescaling cancellation `2048 * (1/64) * (1/32) = 1`. -/
+theorem conv2d_ozaki_prescale_rat :
+    (2048 : Rat) * (1 / 64) * (1 / 32) = 1 := by
+  have h2048 : (2048 : Rat) = (32 : Rat) * (64 : Rat) := by
+    change ((2048 : Int) : Rat) = ((32 : Int) : Rat) * ((64 : Int) : Rat)
+    rw [← Rat.intCast_mul]
+    rfl
+  rw [h2048, Rat.mul_assoc (32 : Rat) (64 : Rat) (1 / 64)]
+  have h64 : (64 : Rat) * (1 / 64) = 1 := rat_mul_one_div_self 64 (by omega)
+  have h32 : (32 : Rat) * (1 / 32) = 1 := rat_mul_one_div_self 32 (by omega)
+  rw [h64, Rat.mul_one, h32]
+
+/-- Theorem 8c (Ozaki 2-Slice Integer Decomposition Identity):
+    For any `a = a_hi * 2048 + a_lo` and `b = b_hi * 2048 + b_lo` over `Int`,
+    the exact product expands into the 4 Ozaki slice terms:
+      `a * b = (a_hi * 2048) * (b_hi * 2048) + (a_hi * 2048) * b_lo + a_lo * (b_hi * 2048) + a_lo * b_lo`. -/
+theorem conv2d_ozaki_2slice_decomp_int (a a_hi a_lo b b_hi b_lo : Int)
+    (ha : a = a_hi * 2048 + a_lo) (hb : b = b_hi * 2048 + b_lo) :
+    a * b = (a_hi * 2048) * (b_hi * 2048) + (a_hi * 2048) * b_lo +
+            a_lo * (b_hi * 2048) + a_lo * b_lo := by
+  rw [ha, hb, Int.add_mul, Int.mul_add, Int.mul_add]
+  omega
+
+/-- Theorem 8d (Ozaki 2-Slice Prescaled Rational Reconstruction):
+    Under `xs = a * (1/64) = x_hi + x_lo * (1/2048)` and
+    `ws = b * (1/32) = w_hi + w_lo * (1/2048)` over `Rat`,
+      `a * b = 2048 * (x_hi * w_hi) + (x_hi * w_lo + x_lo * w_hi) + (x_lo * w_lo) * (1/2048)`. -/
+theorem conv2d_ozaki_2slice_prescaled_rat
+    (a b x_hi x_lo w_hi w_lo : Rat)
+    (hx : a * (1 / 64) = x_hi + x_lo * (1 / 2048))
+    (hw : b * (1 / 32) = w_hi + w_lo * (1 / 2048)) :
+    a * b = (2048 : Rat) * (x_hi * w_hi) +
+            (x_hi * w_lo + x_lo * w_hi) +
+            (x_lo * w_lo) * (1 / 2048) := by
+  have hscale : (2048 : Rat) * (a * (1 / 64)) * (b * (1 / 32)) = a * b := by
+    have h1 : (2048 : Rat) * (a * (1 / 64)) * (b * (1 / 32)) =
+              ((2048 : Rat) * (1 / 64) * (1 / 32)) * (a * b) := by
+      rw [Rat.mul_comm a (1 / 64), ← Rat.mul_assoc 2048 (1 / 64) a,
+          Rat.mul_comm b (1 / 32), ← Rat.mul_assoc ((2048 : Rat) * (1 / 64) * a) (1 / 32) b,
+          Rat.mul_assoc ((2048 : Rat) * (1 / 64)) a (1 / 32),
+          Rat.mul_comm a (1 / 32),
+          ← Rat.mul_assoc ((2048 : Rat) * (1 / 64)) (1 / 32) a,
+          Rat.mul_assoc ((2048 : Rat) * (1 / 64) * (1 / 32)) a b]
+    rw [h1, conv2d_ozaki_prescale_rat, Rat.one_mul]
+  rw [← hscale, hx, hw]
+  have hc : (2048 : Rat) * (1 / 2048) = 1 := rat_mul_one_div_self 2048 (by omega)
+  rw [Rat.mul_assoc 2048 (x_hi + x_lo * (1 / 2048)) (w_hi + w_lo * (1 / 2048)),
+      Rat.add_mul, Rat.mul_add, Rat.mul_add, Rat.mul_add, Rat.mul_add, Rat.mul_add]
+  have t1 : (2048 : Rat) * (x_hi * (w_lo * (1 / 2048))) = x_hi * w_lo := by
+    rw [← Rat.mul_assoc x_hi w_lo (1 / 2048),
+        Rat.mul_comm (x_hi * w_lo) (1 / 2048),
+        ← Rat.mul_assoc 2048 (1 / 2048) (x_hi * w_lo), hc, Rat.one_mul]
+  have t2 : (2048 : Rat) * (x_lo * (1 / 2048) * w_hi) = x_lo * w_hi := by
+    rw [Rat.mul_assoc x_lo (1 / 2048) w_hi, Rat.mul_comm (1 / 2048) w_hi,
+        ← Rat.mul_assoc x_lo w_hi (1 / 2048),
+        Rat.mul_comm (x_lo * w_hi) (1 / 2048),
+        ← Rat.mul_assoc 2048 (1 / 2048) (x_lo * w_hi), hc, Rat.one_mul]
+  have t3 : (2048 : Rat) * (x_lo * (1 / 2048) * (w_lo * (1 / 2048))) =
+            (x_lo * w_lo) * (1 / 2048) := by
+    rw [Rat.mul_comm x_lo (1 / 2048), Rat.mul_assoc (1 / 2048) x_lo (w_lo * (1 / 2048)),
+        ← Rat.mul_assoc 2048 (1 / 2048), hc, Rat.one_mul, ← Rat.mul_assoc x_lo w_lo (1 / 2048)]
+  rw [t1, t2, t3, Rat.add_assoc, ← Rat.add_assoc (x_hi * w_lo) (x_lo * w_hi),
+      ← Rat.add_assoc ((2048 : Rat) * (x_hi * w_hi))]
+
+/-- Negative Control 8: Wrong prescaling factor `1024` violates both `1024 = 64 * 32`
+    and `1024 * (1/64) * (1/32) = 1` (producing a 2x amplitude corruption). -/
+theorem conv2d_ozaki_neg_control_wrong_scale_1024 :
+    1024 ≠ 64 * 32 ∧ (1024 : Rat) * (1 / 64) * (1 / 32) ≠ 1 := by
+  refine ⟨by decide, ?_⟩
+  intro h
+  have h32 : (1 / 32 : Rat) * 32 = 1 := by
+    rw [Rat.mul_comm]; exact rat_mul_one_div_self 32 (by omega)
+  have h64 : (1 / 64 : Rat) * 64 = 1 := by
+    rw [Rat.mul_comm]; exact rat_mul_one_div_self 64 (by omega)
+  have hmul := congrArg (fun x : Rat => x * 32 * 64) h
+  rw [Rat.mul_assoc ((1024 : Rat) * (1 / 64)) (1 / 32) 32, h32, Rat.mul_one,
+      Rat.mul_assoc (1024 : Rat) (1 / 64) 64, h64, Rat.mul_one, Rat.one_mul] at hmul
+  have h2048 : (32 : Rat) * 64 = (2048 : Rat) := by
+    change ((32 : Int) : Rat) * ((64 : Int) : Rat) = ((2048 : Int) : Rat)
+    rw [← Rat.intCast_mul]
+    rfl
+  rw [h2048] at hmul
+  have hnum := congrArg Rat.num hmul
+  change (1024 : Int) = 2048 at hnum
+  omega
+
+
+/-!
+================================================================================
+SECTION 9: `sort_v3` Wave-3 — 511-Splitter Eytzinger 9-Step Branchless Search
+Model-to-system link: `src/tracks/sort_v3/omega_sort.om`
+  `omega_sort_sample_tree` / `omega_sort_chunk_hist_512` / `omega_sort_partition_512`
+  (lines 5–9, 28–33: 511 Eytzinger splitters, 9 branchless steps `idx := 2 * idx + b_i`
+  from `idx = 1` into `[512, 1023]`, bucket = `idx - 512 ∈ [0, 511]`).
+================================================================================
+-/
+
+/-- Single branchless Eytzinger step: `idx' = 2 * idx + b` (`b ∈ {0, 1}`). -/
+def eytzingerStep (idx : Nat) (b : Bool) : Nat :=
+  2 * idx + (if b then 1 else 0)
+
+/-- `n`-step branchless Eytzinger tree walk starting from root `idx = 1`. -/
+def eytzingerWalkN : (n : Nat) → (Fin n → Bool) → Nat
+  | 0, _ => 1
+  | n + 1, bits =>
+    eytzingerStep (eytzingerWalkN n (fun i => bits ⟨i.val, by omega⟩)) (bits ⟨n, by omega⟩)
+
+/-- 9-step Eytzinger bucket index `idx - 512`. -/
+def eytzingerBucket9 (bits : Fin 9 → Bool) : Nat :=
+  eytzingerWalkN 9 bits - 512
+
+private theorem eytzingerWalkN_bounds (n : Nat) (bits : Fin n → Bool) :
+    2 ^ n ≤ eytzingerWalkN n bits ∧ eytzingerWalkN n bits < 2 ^ (n + 1) := by
+  induction n with
+  | zero =>
+    unfold eytzingerWalkN
+    omega
+  | succ k ih =>
+    unfold eytzingerWalkN eytzingerStep
+    have hprev := ih (fun i => bits ⟨i.val, by omega⟩)
+    have hpow1 : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [Nat.pow_succ, Nat.mul_comm]
+    have hpow2 : 2 ^ (k + 1 + 1) = 2 * 2 ^ (k + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
+    cases bits ⟨k, by omega⟩ <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+
+/-- Theorem 9a (9-Step Eytzinger Leaf Range & Bucket Bounds):
+    Starting at `idx = 1`, 9 branchless steps of `idx := 2 * idx + b_i` ALWAYS
+    land in `[512, 1023]`, so `idx - 512 ∈ [0, 511]`. -/
+theorem sort_eytzinger_9step_bounds (bits : Fin 9 → Bool) :
+    512 ≤ eytzingerWalkN 9 bits ∧
+    eytzingerWalkN 9 bits ≤ 1023 ∧
+    eytzingerBucket9 bits < 512 := by
+  have hb := eytzingerWalkN_bounds 9 bits
+  have h512 : (2 : Nat) ^ 9 = 512 := rfl
+  have h1024 : (2 : Nat) ^ 10 = 1024 := rfl
+  rw [h512, h1024] at hb
+  unfold eytzingerBucket9
+  omega
+
+/-- Strict lexicographic ordering on `n`-bit branch decision sequences
+    (MSB-first, corresponding to root-to-leaf comparison decisions). -/
+def bitsLexLt {n : Nat} (a b : Fin n → Bool) : Prop :=
+  ∃ k : Fin n,
+    (∀ i : Fin n, i.val < k.val → a i = b i) ∧
+    a k = false ∧ b k = true
+
+private theorem eytzingerWalkN_eq_of_eq (n : Nat) (a b : Fin n → Bool)
+    (heq : ∀ i : Fin n, a i = b i) :
+    eytzingerWalkN n a = eytzingerWalkN n b := by
+  induction n with
+  | zero => rfl
+  | succ m ih =>
+    unfold eytzingerWalkN
+    have hprev := ih (fun i => a ⟨i.val, by omega⟩) (fun i => b ⟨i.val, by omega⟩)
+      (fun i => heq ⟨i.val, by omega⟩)
+    rw [hprev, heq ⟨m, by omega⟩]
+
+private theorem eytzingerWalkN_monotone_general (n : Nat) (a b : Fin n → Bool)
+    (hlt : bitsLexLt a b) :
+    eytzingerWalkN n a < eytzingerWalkN n b := by
+  induction n with
+  | zero =>
+    rcases hlt with ⟨k, _⟩
+    exact absurd k.isLt (by omega)
+  | succ m ih =>
+    rcases hlt with ⟨k, hpref, hak, hbk⟩
+    unfold eytzingerWalkN eytzingerStep
+    by_cases hkm : k.val < m
+    · have hsub : bitsLexLt (fun i : Fin m => a ⟨i.val, by omega⟩)
+                            (fun i : Fin m => b ⟨i.val, by omega⟩) := by
+        refine ⟨⟨k.val, hkm⟩, ?_, hak, hbk⟩
+        intro i hi
+        exact hpref ⟨i.val, by omega⟩ hi
+      have hltPrev := ih (fun i => a ⟨i.val, by omega⟩) (fun i => b ⟨i.val, by omega⟩) hsub
+      cases a ⟨m, by omega⟩ <;> cases b ⟨m, by omega⟩ <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+    · have hkeq : k = ⟨m, Nat.lt_succ_self m⟩ := Fin.ext (by dsimp only; have := k.isLt; omega)
+      subst hkeq
+      have hprevEq : eytzingerWalkN m (fun i => a ⟨i.val, by omega⟩) =
+                     eytzingerWalkN m (fun i => b ⟨i.val, by omega⟩) :=
+        eytzingerWalkN_eq_of_eq m _ _ (fun i => hpref ⟨i.val, by omega⟩ (by exact i.isLt))
+      have ham : a ⟨m, by omega⟩ = false := hak
+      have hbm : b ⟨m, by omega⟩ = true := hbk
+      rw [hprevEq, ham, hbm]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      omega
+
+/-- Theorem 9b (9-Step Eytzinger Monotonicity):
+    Lexicographically larger root-to-leaf comparison sequences strictly produce
+    larger leaf indices and larger buckets in `[0, 511]`. -/
+theorem sort_eytzinger_9step_monotone (a b : Fin 9 → Bool) (hlt : bitsLexLt a b) :
+    eytzingerWalkN 9 a < eytzingerWalkN 9 b ∧
+    eytzingerBucket9 a < eytzingerBucket9 b := by
+  have h1 := eytzingerWalkN_monotone_general 9 a b hlt
+  have ha := sort_eytzinger_9step_bounds a
+  unfold eytzingerBucket9
+  exact ⟨h1, by omega⟩
+
+/-- Binary bit-vector witness realizing any bucket `target < 512`. -/
+def bucketToBits9 (target : Fin 512) : Fin 9 → Bool :=
+  fun i => target.val.testBit (8 - i.val)
+
+private theorem eytzingerWalkN_prefix_bits (target : Nat) (k : Nat) (hk : k ≤ 9) :
+    eytzingerWalkN k (fun i => target.testBit (8 - i.val)) =
+      2 ^ k + (target / 2 ^ (9 - k)) % 2 ^ k := by
+  induction k with
+  | zero =>
+    unfold eytzingerWalkN
+    simp [Nat.mod_one]
+  | succ m ih =>
+    unfold eytzingerWalkN eytzingerStep
+    have hprev := ih (by omega)
+    dsimp only
+    rw [hprev]
+    have hpow1 : 2 ^ (m + 1) = 2 * 2 ^ m := by rw [Nat.pow_succ, Nat.mul_comm]
+    have hbit : target.testBit (8 - m) = decide (target / 2 ^ (8 - m) % 2 = 1) :=
+      Nat.testBit_eq_decide_div_mod_eq
+    simp only [hbit]
+    have h9m : 9 - m = (8 - m) + 1 := by omega
+    have h9m1 : 9 - (m + 1) = 8 - m := by omega
+    rw [h9m, h9m1]
+    have hdiv2 : target / 2 ^ (8 - m + 1) = (target / 2 ^ (8 - m)) / 2 := by
+      rw [Nat.pow_succ, Nat.div_div_eq_div_mul]
+    rw [hdiv2, hpow1]
+    generalize target / 2 ^ (8 - m) = q
+    have hmod_step : q % (2 * 2 ^ m) = 2 * (q / 2 % 2 ^ m) + q % 2 := by
+      have h1 : q = 2 * (q / 2) + q % 2 := by omega
+      have h2 : q / 2 = 2 ^ m * (q / 2 / 2 ^ m) + q / 2 % 2 ^ m := by
+        have := Nat.div_add_mod (q / 2) (2 ^ m)
+        omega
+      have hlt : 2 * (q / 2 % 2 ^ m) + q % 2 < 2 * 2 ^ m := by
+        have hm1 : q / 2 % 2 ^ m < 2 ^ m := Nat.mod_lt _ (Nat.two_pow_pos m)
+        omega
+      have hdecomp : q = (2 * 2 ^ m) * (q / 2 / 2 ^ m) + (2 * (q / 2 % 2 ^ m) + q % 2) := by
+        rw [Nat.mul_assoc]
+        omega
+      calc q % (2 * 2 ^ m)
+        _ = ((2 * 2 ^ m) * (q / 2 / 2 ^ m) + (2 * (q / 2 % 2 ^ m) + q % 2)) % (2 * 2 ^ m) :=
+            congrArg (· % (2 * 2 ^ m)) hdecomp
+        _ = (2 * (q / 2 % 2 ^ m) + q % 2) % (2 * 2 ^ m) := Nat.mul_add_mod _ _ _
+        _ = 2 * (q / 2 % 2 ^ m) + q % 2 := Nat.mod_eq_of_lt hlt
+    rw [hmod_step]
+    by_cases hodd : q % 2 = 1
+    · simp only [hodd, decide_true, ↓reduceIte]
+      omega
+    · have hev : q % 2 = 0 := by omega
+      simp only [hev, show decide (0 = 1) = false from rfl, Bool.false_eq_true, ↓reduceIte]
+      omega
+
+/-- Theorem 9c (Full 512-Bucket Coverage):
+    Every bucket `target : Fin 512` is reached by `eytzingerBucket9 (bucketToBits9 target)`. -/
+theorem sort_eytzinger_9step_surjective (target : Fin 512) :
+    eytzingerBucket9 (bucketToBits9 target) = target.val := by
+  unfold eytzingerBucket9 bucketToBits9
+  have h := eytzingerWalkN_prefix_bits target.val 9 (Nat.le_refl 9)
+  have h512 : (2 : Nat) ^ 9 = 512 := rfl
+  have hlt := target.isLt
+  rw [h]
+  simp only [Nat.sub_self, Nat.pow_zero, Nat.div_one, h512]
+  rw [Nat.mod_eq_of_lt hlt]
+  omega
+
+/-- Negative Control 9: Only 8 Eytzinger steps (`idx ∈ [256, 511]`) CANNOT cover
+    all 512 buckets `[0, 511]` (no 8-bit sequence ever reaches bucket `256` or `511`). -/
+theorem sort_eytzinger_neg_control_8steps_cannot_cover_512 :
+    ∃ target : Nat, target < 512 ∧
+      ∀ bits : Fin 8 → Bool, eytzingerWalkN 8 bits - 256 ≠ target := by
+  refine ⟨256, by omega, ?_⟩
+  intro bits
+  have hb := eytzingerWalkN_bounds 8 bits
+  have h256 : (2 : Nat) ^ 8 = 256 := rfl
+  have h512 : (2 : Nat) ^ 9 = 512 := rfl
+  rw [h256, h512] at hb
+  omega
+
+
+/-!
+================================================================================
+SECTION 10: `matmul_v3` Wave-3 — `2SM` 2-CTA Cluster Partition & 128B TMA Swizzle
+Model-to-system link: `src/tracks/matmul_v3/omega_matmul.om`
+  `fn_tc5_2sm` / `test_tcgen05_meta` (lines 1195–1242): 256×256 2SM cluster tile
+  split across `cta_rank ∈ {0, 1}` (`A` rows `[0..127]/[128..255]`, `B` cols
+  `[0..127]/[128..255]`) + 128B TMA epilogue swizzle `c' = c ^^^ (r % 8)`.
+================================================================================
+-/
+
+/-- `2SM` 2-CTA cluster row/col quadrant mapping `(aRank, bRank, rLoc, cLoc) ↦ (row, col)`
+    splitting `256 × 256` into `A` rows `[0..127]/[128..255]` and `B` cols `[0..127]/[128..255]`. -/
+def matmul2SmTileCoord (aRank bRank : Fin 2) (rLoc cLoc : Fin 128) : Fin 256 × Fin 256 :=
+  (⟨aRank.val * 128 + rLoc.val, by have := aRank.isLt; have := rLoc.isLt; omega⟩,
+   ⟨bRank.val * 128 + cLoc.val, by have := bRank.isLt; have := cLoc.isLt; omega⟩)
+
+/-- Explicit inverse recovering `(aRank, bRank, rLoc, cLoc)` from any `(row, col) ∈ Fin 256 × Fin 256`. -/
+def matmul2SmTileCoordInv (rc : Fin 256 × Fin 256) : Fin 2 × Fin 2 × Fin 128 × Fin 128 :=
+  (⟨rc.1.val / 128, by have := rc.1.isLt; omega⟩,
+   ⟨rc.2.val / 128, by have := rc.2.isLt; omega⟩,
+   ⟨rc.1.val % 128, by omega⟩,
+   ⟨rc.2.val % 128, by omega⟩)
+
+/-- Theorem 10a (`2SM` 2-CTA Cluster `256×256` Exact Tile Partition Bijection):
+    Splitting `A` rows `[0..127]`/`[128..255]` across `cta_rank ∈ {0, 1}` and
+    `B` cols `[0..127]`/`[128..255]` across `cta_rank ∈ {0, 1}` covers every
+    `(row, col) ∈ Fin 256 × Fin 256` bijectively with disjoint CTA ownership. -/
+theorem matmul_2sm_cluster_256x256_bijective :
+    (∀ (aRank bRank : Fin 2) (rLoc cLoc : Fin 128),
+      matmul2SmTileCoordInv (matmul2SmTileCoord aRank bRank rLoc cLoc) =
+        (aRank, bRank, rLoc, cLoc)) ∧
+    (∀ (rc : Fin 256 × Fin 256),
+      let q := matmul2SmTileCoordInv rc
+      matmul2SmTileCoord q.1 q.2.1 q.2.2.1 q.2.2.2 = rc) := by
+  refine ⟨?_, ?_⟩
+  · intro aRank bRank rLoc cLoc
+    unfold matmul2SmTileCoordInv matmul2SmTileCoord
+    dsimp only
+    have ha := aRank.isLt; have hb := bRank.isLt
+    have hr := rLoc.isLt; have hc := cLoc.isLt
+    apply Prod.ext
+    · apply Fin.ext; dsimp only; omega
+    · apply Prod.ext
+      · apply Fin.ext; dsimp only; omega
+      · apply Prod.ext <;> apply Fin.ext <;> dsimp only <;> omega
+  · intro ⟨row, col⟩
+    unfold matmul2SmTileCoordInv matmul2SmTileCoord
+    dsimp only
+    have hr := row.isLt; have hc := col.isLt
+    apply Prod.ext <;> apply Fin.ext <;> dsimp only <;> omega
+
+/-- Corollary 10b (CTA-0 vs CTA-1 Row/Col Disjointness):
+    Distinct CTA ranks (`cta_rank = 0` vs `cta_rank = 1`) NEVER overlap on any
+    `A` row (`[0..127]` vs `[128..255]`) or `B` column (`[0..127]` vs `[128..255]`). -/
+theorem matmul_2sm_cta_ranks_disjoint
+    (r1 r2 : Fin 2) (loc1 loc2 : Fin 128) (hne : r1 ≠ r2) :
+    r1.val * 128 + loc1.val ≠ r2.val * 128 + loc2.val := by
+  have hr1 := r1.isLt; have hr2 := r2.isLt
+  have hl1 := loc1.isLt; have hl2 := loc2.isLt
+  intro heq
+  apply hne
+  apply Fin.ext
+  omega
+
+/-- 128B TMA epilogue swizzle `c' = c ^^^ (r % 8)` (16B chunk index within 128B row). -/
+def matmulTmaSwz128B (r c : Nat) : Nat :=
+  c ^^^ (r % 8)
+
+/-- Theorem 10c (128B TMA Epilogue Swizzle Involution for ALL `r, c : Nat`):
+    `(c ^^^ (r % 8)) ^^^ (r % 8) = c`, hence bijective on every row! -/
+theorem matmul_tma_swz128B_involutive (r c : Nat) :
+    matmulTmaSwz128B r (matmulTmaSwz128B r c) = c := by
+  unfold matmulTmaSwz128B
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_xor, Nat.testBit_xor]
+  cases c.testBit i <;> cases (r % 8).testBit i <;> rfl
+
+/-- Theorem 10d (128B TMA Swizzle Zero Bank Conflicts across 8 Consecutive Rows):
+    For any base row `r0 : Nat` and fixed 16B column chunk `c : Fin 8`, the 8
+    consecutive rows `r0 + dr` (`dr : Fin 8`) map to 8 distinct 16B bank groups
+    (= 32 distinct 4-byte SMEM banks, 0 bank conflicts). -/
+theorem matmul_tma_swz128B_zero_bank_conflicts
+    (r0 : Nat) (c dr1 dr2 : Fin 8) (w1 w2 : Fin 4)
+    (hne : dr1 ≠ dr2 ∨ w1 ≠ w2) :
+    smemBank32 (matmulTmaSwz128B (r0 + dr1.val) c.val) w1 ≠
+    smemBank32 (matmulTmaSwz128B (r0 + dr2.val) c.val) w2 := by
+  have hfin : ∀ (r0m : Fin 8) (c' d1 d2 : Fin 8), d1 ≠ d2 →
+      (c'.val ^^^ ((r0m.val + d1.val) % 8)) % 8 ≠
+      (c'.val ^^^ ((r0m.val + d2.val) % 8)) % 8 := by
+    decide
+  have hmod1 : (r0 + dr1.val) % 8 = (r0 % 8 + dr1.val) % 8 := by omega
+  have hmod2 : (r0 + dr2.val) % 8 = (r0 % 8 + dr2.val) % 8 := by omega
+  unfold smemBank32 matmulTmaSwz128B
+  rw [hmod1, hmod2]
+  have hw1 := w1.isLt; have hw2 := w2.isLt
+  intro heq
+  rcases hne with hdr | hw
+  · have hq := hfin ⟨r0 % 8, by omega⟩ c dr1 dr2 hdr
+    dsimp only at hq
+    omega
+  · by_cases hdreq : dr1 = dr2
+    · subst hdreq
+      exact hw (Fin.ext (by omega))
+    · have hq := hfin ⟨r0 % 8, by omega⟩ c dr1 dr2 hdreq
+      dsimp only at hq
+      omega
+
+/-- Negative Control 10: Replacing XOR with a non-bijective bitwise OR mask
+    `c ||| (r % 8)` collides for distinct columns (`r = 1, c1 = 0, c2 = 1` both
+    yield bank group `1`), breaking bijectivity and causing bank conflicts! -/
+def brokenTmaSwzOr (r c : Fin 8) : Nat :=
+  c.val ||| (r.val % 8)
+
+theorem matmul_wave3_neg_control_nonbijective_mask_collides :
+    ∃ (r c1 c2 : Fin 8), c1 ≠ c2 ∧ brokenTmaSwzOr r c1 = brokenTmaSwzOr r c2 :=
+  ⟨⟨1, by omega⟩, ⟨0, by omega⟩, ⟨1, by omega⟩, by decide, by decide⟩
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -1446,3 +1984,26 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.histogram_warp_rle_conservation_mask
 #print axioms OmegaKernelForgeInvariants.histogram_full_128B_warp_conservation
 #print axioms OmegaKernelForgeInvariants.histogram_neg_control_factor4_overcounts
+
+#print axioms OmegaKernelForgeInvariants.gray_wave3_256_mod_3
+#print axioms OmegaKernelForgeInvariants.gray_wave3_shfl_lane_bijective
+#print axioms OmegaKernelForgeInvariants.gray_wave3_256x3_transpose_bijective
+#print axioms OmegaKernelForgeInvariants.gray_wave3_shfl_dest_bijective
+#print axioms OmegaKernelForgeInvariants.gray_wave3_neg_control_wrong_stride_not_bijective
+
+#print axioms OmegaKernelForgeInvariants.conv2d_ozaki_prescale_nat
+#print axioms OmegaKernelForgeInvariants.conv2d_ozaki_prescale_rat
+#print axioms OmegaKernelForgeInvariants.conv2d_ozaki_2slice_decomp_int
+#print axioms OmegaKernelForgeInvariants.conv2d_ozaki_2slice_prescaled_rat
+#print axioms OmegaKernelForgeInvariants.conv2d_ozaki_neg_control_wrong_scale_1024
+
+#print axioms OmegaKernelForgeInvariants.sort_eytzinger_9step_bounds
+#print axioms OmegaKernelForgeInvariants.sort_eytzinger_9step_monotone
+#print axioms OmegaKernelForgeInvariants.sort_eytzinger_9step_surjective
+#print axioms OmegaKernelForgeInvariants.sort_eytzinger_neg_control_8steps_cannot_cover_512
+
+#print axioms OmegaKernelForgeInvariants.matmul_2sm_cluster_256x256_bijective
+#print axioms OmegaKernelForgeInvariants.matmul_2sm_cta_ranks_disjoint
+#print axioms OmegaKernelForgeInvariants.matmul_tma_swz128B_involutive
+#print axioms OmegaKernelForgeInvariants.matmul_tma_swz128B_zero_bank_conflicts
+#print axioms OmegaKernelForgeInvariants.matmul_wave3_neg_control_nonbijective_mask_collides
