@@ -2387,6 +2387,124 @@ theorem grayscale_wave3d_persistent_stride_partition (W N : Nat) (hW : 0 < W) :
     rw [Nat.mul_comm] at hdm
     exact hdm
 
+/-!
+================================================================================
+SECTION 15: Wave-3e/3f Formal Invariants (`sort_v3` v6 Eytzinger, `matmul_v3` 256x128,
+  `vectorsum_v3` 3-Stage TMA, `prefixsum_v3` Pipe-2 `t32768`/`t65536`)
+================================================================================
+-/
+
+/-- 6-level Eytzinger tree node `e ∈ 1..63` mapped to sorted splitter index `j ∈ 0..62`. -/
+def eytz6Lvl (e : Nat) : Nat :=
+  if e < 2 then 0 else if e < 4 then 1 else if e < 8 then 2
+  else if e < 16 then 3 else if e < 32 then 4 else 5
+
+def eytz6Idx (e : Nat) : Nat :=
+  let lvl := eytz6Lvl e
+  let pos := e - (2 ^ lvl)
+  let step := 64 / (2 ^ lvl)
+  (step / 2 - 1) + pos * step
+
+/-- Branchless `steps`-level Eytzinger descent starting from node `e`. -/
+def eytz6Descend (sp : Nat → Nat) (k : Nat) : Nat → Nat → Nat
+  | 0, e => e
+  | d + 1, e => eytz6Descend sp k d (2 * e + if sp (eytz6Idx e) ≤ k then 1 else 0)
+
+def eytz6Search (sp : Nat → Nat) (k : Nat) : Nat :=
+  eytz6Descend sp k 6 1 - 64
+
+/-- Theorem 15a (`sort_v3` v6 Eytzinger-63 Exact Bijection):
+    Every Eytzinger node `e ∈ 1..63` maps injectively into `0..62` and covers all 63 splitters. -/
+theorem sort_wave3e_eytzinger6_bijection :
+    (∀ e : Fin 63, eytz6Idx (e.val + 1) < 63) ∧
+    (∀ e1 e2 : Fin 63, eytz6Idx (e1.val + 1) = eytz6Idx (e2.val + 1) → e1 = e2) := by
+  decide
+
+private theorem eytz6Descend_mono (sp : Nat → Nat) (k1 k2 : Nat) (hle : k1 ≤ k2) :
+    ∀ d e1 e2, e1 ≤ e2 → eytz6Descend sp k1 d e1 ≤ eytz6Descend sp k2 d e2
+  | 0, _, _, he => he
+  | d + 1, e1, e2, he => by
+    unfold eytz6Descend
+    apply eytz6Descend_mono sp k1 k2 hle d
+    by_cases heq : e1 = e2
+    · subst heq; split <;> split <;> omega
+    · split <;> split <;> omega
+
+private theorem eytz6Descend_lt (sp : Nat → Nat) (k : Nat) :
+    ∀ d e m, e < m → eytz6Descend sp k d e < m * 2 ^ d
+  | 0, e, m, h => by simpa [eytz6Descend] using h
+  | d + 1, e, m, h => by
+    unfold eytz6Descend
+    have hstep : 2 * e + (if sp (eytz6Idx e) ≤ k then 1 else 0) < 2 * m := by
+      split <;> omega
+    have hrec := eytz6Descend_lt sp k d _ (2 * m) hstep
+    have hpow : 2 * m * 2 ^ d = m * 2 ^ (d + 1) := by
+      rw [Nat.pow_succ, Nat.mul_comm 2 m, Nat.mul_assoc, Nat.mul_comm 2 (2 ^ d)]
+    omega
+
+/-- Theorem 15b (`sort_v3` v6 Eytzinger-63 Universal Monotonicity):
+    For ANY splitter array `sp` (including repeated splitters from `duplicates`/`constant`),
+    if `k1 ≤ k2` then `eytz6Search sp k1 ≤ eytz6Search sp k2` and both are `< 64`. -/
+theorem sort_wave3e_eytzinger6_monotone (sp : Nat → Nat)
+    (k1 k2 : Nat) (hle : k1 ≤ k2) :
+    eytz6Search sp k1 ≤ eytz6Search sp k2 ∧ eytz6Search sp k2 < 64 := by
+  unfold eytz6Search
+  have hm := eytz6Descend_mono sp k1 k2 hle 6 1 1 (Nat.le_refl 1)
+  have hb := eytz6Descend_lt sp k2 6 1 2 (by omega)
+  have h128 : 2 * 2 ^ 6 = 128 := by decide
+  omega
+
+/-- Negative Control 15b: If splitters are unsorted (`sp[15] = 100 > sp[31] = 10`),
+    key `k = 20` lands in bucket `≥ 32` even though `k < sp[15]`, violating the
+    quantile partition bound `sp[15] ≤ k`! -/
+def brokenEytzSp (j : Nat) : Nat :=
+  if j = 31 then 10 else if j = 15 then 100 else j
+
+theorem sort_wave3e_neg_control_unsorted_splitters_violate_order :
+    ∃ k : Nat, 32 ≤ eytz6Search brokenEytzSp k ∧ k < brokenEytzSp 15 := by
+  refine ⟨20, by decide, by decide⟩
+
+/-- Theorem 15c (`matmul_v3` v6 `256x128` 2-SM Budget & Descriptor Invariant):
+    8-stage TMA (`8 * 24576 = 196608 B`) + 2-stage epilogue (`32768 B`) + `200 B` mbarriers
+    fits inside `229632 B`, 4-stage TMEM (`4 * 128 = 512`) uses 100% of TMEM,
+    and `0x10210010` encodes `M = 256, N = 128, B_trans = 1, D = FP32`. -/
+theorem matmul_wave3e_256x128_budget_and_desc :
+    8 * 24576 + 2 * 16384 + 200 ≤ 229632 ∧
+    4 * 128 = 512 ∧
+    (0x10210010 >>> 24) * 16 = 256 ∧
+    ((0x10210010 >>> 17) &&& 0x3f) * 8 = 128 ∧
+    ((0x10210010 >>> 16) &&& 1) = 1 := by
+  decide
+
+/-- Theorem 15d (`vectorsum_v3` v10 3-Stage `32 KiB` TMA Disjointness & Occupancy):
+    At every iteration `i`, the newly issued stage `(i + 2) % 3` is disjoint from BOTH
+    the currently consumed stage `i % 3` AND the in-flight stage `(i + 1) % 3`, and
+    2 CTAs/SM fit in B200 SMEM (`2 * 98304 = 196608 < 233472`). -/
+theorem vectorsum_wave3e_tma3_stage_disjoint (i : Nat) :
+    (i + 2) % 3 ≠ i % 3 ∧
+    (i + 2) % 3 ≠ (i + 1) % 3 ∧
+    2 * (3 * 32768) < 233472 := by
+  omega
+
+/-- Theorem 15e (`prefixsum_v3` v6 `T32K_HYB4_f64_128` 64 KiB 4-Reg+4-SMEM & 128-Byte Cache-Line Isolation):
+    4 SMEM chunks (`4 * 16384 = 65536 B`) + 4 register chunks (`4 * 16384 = 65536 B`) cover all
+    `32768` floats/CTA (`8192` tiles on `2^28`) with 3x SMEM headroom (`3 * 65536 < 233472`),
+    and 128-byte tile-state stride isolates distinct tiles into disjoint 128-byte L2 cache lines
+    (with 16-byte 128-bit atomic `v2.b64` `(epoch_flag, f64)` state fitting strictly inside each line). -/
+theorem prefixsum_wave3e_pipe2_t32k_t64k_invariants (i j : Nat) (hne : i ≠ j) :
+    3 * (4 * 16384) < 233472 ∧
+    268435456 / 32768 = 8192 ∧
+    (4 + 4) * 8 * 512 = 32768 ∧
+    (128 + i * 128) / 128 ≠ (128 + j * 128) / 128 ∧
+    (128 + i * 128 + 15) / 128 = (128 + i * 128) / 128 := by
+  omega
+
+/-- Negative Control 15e: Unpadded 32-byte tile-state stride packs adjacent tiles `0` and `1`
+    into the same 128-byte L2 cache line (causing false-sharing contention during lookback). -/
+theorem prefixsum_wave3e_neg_control_unpadded_false_sharing :
+    (128 + 0 * 32) / 128 = (128 + 1 * 32) / 128 := by
+  decide
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -2484,3 +2602,11 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.sort_wave3d_neg_control_u32_status_overflow_corrupts_state
 #print axioms OmegaKernelForgeInvariants.sort_wave3d_trivial_pass_iff_single_bin
 #print axioms OmegaKernelForgeInvariants.grayscale_wave3d_persistent_stride_partition
+
+#print axioms OmegaKernelForgeInvariants.sort_wave3e_eytzinger6_bijection
+#print axioms OmegaKernelForgeInvariants.sort_wave3e_eytzinger6_monotone
+#print axioms OmegaKernelForgeInvariants.sort_wave3e_neg_control_unsorted_splitters_violate_order
+#print axioms OmegaKernelForgeInvariants.matmul_wave3e_256x128_budget_and_desc
+#print axioms OmegaKernelForgeInvariants.vectorsum_wave3e_tma3_stage_disjoint
+#print axioms OmegaKernelForgeInvariants.prefixsum_wave3e_pipe2_t32k_t64k_invariants
+#print axioms OmegaKernelForgeInvariants.prefixsum_wave3e_neg_control_unpadded_false_sharing

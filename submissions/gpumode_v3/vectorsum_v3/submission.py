@@ -376,6 +376,8 @@ L_exit:
     ret;
 }
 
+.extern .shared .align 128 .b8 tma_dyn_buf[];
+
 .visible .entry omega_vectorsum_tma_sm100a(
     .param .u64 p_in,
     .param .u64 p_out,
@@ -385,20 +387,19 @@ L_exit:
 )
 .maxntid 256, 1, 1
 {
-    .shared .align 128 .f32 tma_buf[8192];
-    .shared .align 8 .u64 tma_mbar[2];
+    .shared .align 8 .u64 tma_mbar[3];
     .shared .align 8 .f64 tma_warp[8];
     .shared .align 4 .u32 tma_is_last;
 
     .reg .pred %p<4>;
     .reg .f32 %f<16>;
-    .reg .f32 %f_out;
+    .reg .f32 %f_out, %f_h0;
     .reg .b32 %r_lo, %r_hi, %r_slo, %r_shi;
     .reg .u32 %r_tid, %r_bid, %r_gdim, %r_lane, %r_warp;
-    .reg .u32 %r_old, %r_glast, %r_last, %r_idx, %r_tmp, %r_one, %r_zero, %r_16k;
-    .reg .u32 %r_iter, %r_curs, %r_curp, %r_nxts;
+    .reg .u32 %r_old, %r_glast, %r_last, %r_idx, %r_tmp, %r_one, %r_zero, %r_32k;
+    .reg .u32 %r_curs, %r_curp, %r_isss;
     .reg .u64 %rd_in, %rd_out, %rd_part, %rd_tick, %rd_n;
-    .reg .u64 %rd_ntiles, %rd_tile, %rd_ntile, %rd_stride, %rd_ptr, %rd_gstep;
+    .reg .u64 %rd_ntiles, %rd_tile, %rd_itile, %rd_stride, %rd_ptr, %rd_gstep;
     .reg .u64 %rd_off, %rd_addr, %rd_dst, %rd_mbar, %rd_sptr, %rd_idx, %rd_tstart;
     .reg .b64 %rd_pol, %rd_tok;
     .reg .f64 %fd_acc, %fd_d0, %fd_sum, %fd_other;
@@ -423,14 +424,14 @@ L_exit:
     setp.ne.u64 %p0, %rd_off, 0;
     @%p0 bra LT_unaligned;
 
-    shr.u64 %rd_ntiles, %rd_n, 12;
+    shr.u64 %rd_ntiles, %rd_n, 13;
     cvt.u64.u32 %rd_tile, %r_bid;
     cvt.u64.u32 %rd_stride, %r_gdim;
     setp.ge.u64 %p0, %rd_tile, %rd_ntiles;
     @%p0 bra LT_tail;
 
     mov.u32 %r_one, 1;
-    mov.u32 %r_16k, 16384;
+    mov.u32 %r_32k, 32768;
     mov.f32 %f0, 0f3f800000;
     createpolicy.fractional.L2::evict_first.b64 %rd_pol, %f0;
     setp.ne.u32 %p0, %r_tid, 0;
@@ -438,45 +439,53 @@ L_exit:
 
     mov.u64 %rd_mbar, tma_mbar;
     mbarrier.init.shared::cta.b64 [%rd_mbar], %r_one;
-    add.u64 %rd_addr, %rd_mbar, 8;
-    mbarrier.init.shared::cta.b64 [%rd_addr], %r_one;
+    mbarrier.init.shared::cta.b64 [%rd_mbar + 8], %r_one;
+    mbarrier.init.shared::cta.b64 [%rd_mbar + 16], %r_one;
     fence.proxy.async.shared::cta;
 
-    shl.b64 %rd_ptr, %rd_tile, 14;
+    shl.b64 %rd_ptr, %rd_tile, 15;
     add.u64 %rd_ptr, %rd_ptr, %rd_in;
-    mov.u64 %rd_dst, tma_buf;
-    mbarrier.arrive.expect_tx.shared::cta.b64 %rd_tok, [%rd_mbar], %r_16k;
-    cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd_dst], [%rd_ptr], %r_16k, [%rd_mbar], %rd_pol;
+    mov.u64 %rd_dst, tma_dyn_buf;
+    mbarrier.arrive.expect_tx.shared::cta.b64 %rd_tok, [%rd_mbar], %r_32k;
+    cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd_dst], [%rd_ptr], %r_32k, [%rd_mbar], %rd_pol;
+
+    add.u64 %rd_itile, %rd_tile, %rd_stride;
+    setp.ge.u64 %p0, %rd_itile, %rd_ntiles;
+    @%p0 bra LT_after_init;
+    shl.b64 %rd_ptr, %rd_itile, 15;
+    add.u64 %rd_ptr, %rd_ptr, %rd_in;
+    add.u64 %rd_dst, %rd_dst, 32768;
+    add.u64 %rd_addr, %rd_mbar, 8;
+    mbarrier.arrive.expect_tx.shared::cta.b64 %rd_tok, [%rd_addr], %r_32k;
+    cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd_dst], [%rd_ptr], %r_32k, [%rd_addr], %rd_pol;
 
 LT_after_init:
     bar.sync 0;
 
-    add.u64 %rd_ntile, %rd_tile, %rd_stride;
-    shl.b64 %rd_ptr, %rd_ntile, 14;
+    shl.b64 %rd_off, %rd_stride, 1;
+    add.u64 %rd_itile, %rd_tile, %rd_off;
+    shl.b64 %rd_ptr, %rd_itile, 15;
     add.u64 %rd_ptr, %rd_ptr, %rd_in;
-    shl.b64 %rd_gstep, %rd_stride, 14;
-    mov.u32 %r_iter, 0;
+    shl.b64 %rd_gstep, %rd_stride, 15;
+    mov.u32 %r_curs, 0;
+    mov.u32 %r_curp, 0;
+    mov.u32 %r_isss, 2;
 
 LT_loop:
-    and.b32 %r_curs, %r_iter, 1;
-    shr.u32 %r_curp, %r_iter, 1;
-    and.b32 %r_curp, %r_curp, 1;
-    xor.b32 %r_nxts, %r_curs, 1;
-
     setp.ne.u32 %p0, %r_tid, 0;
     @%p0 bra LT_wait_prep;
-    setp.ge.u64 %p0, %rd_ntile, %rd_ntiles;
+    setp.ge.u64 %p0, %rd_itile, %rd_ntiles;
     @%p0 bra LT_wait_prep;
 
-    cvt.u64.u32 %rd_off, %r_nxts;
+    cvt.u64.u32 %rd_off, %r_isss;
     shl.b64 %rd_addr, %rd_off, 3;
     mov.u64 %rd_mbar, tma_mbar;
     add.u64 %rd_mbar, %rd_mbar, %rd_addr;
-    shl.b64 %rd_off, %rd_off, 14;
-    mov.u64 %rd_dst, tma_buf;
+    shl.b64 %rd_off, %rd_off, 15;
+    mov.u64 %rd_dst, tma_dyn_buf;
     add.u64 %rd_dst, %rd_dst, %rd_off;
-    mbarrier.arrive.expect_tx.shared::cta.b64 %rd_tok, [%rd_mbar], %r_16k;
-    cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd_dst], [%rd_ptr], %r_16k, [%rd_mbar], %rd_pol;
+    mbarrier.arrive.expect_tx.shared::cta.b64 %rd_tok, [%rd_mbar], %r_32k;
+    cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd_dst], [%rd_ptr], %r_32k, [%rd_mbar], %rd_pol;
 
 LT_wait_prep:
     cvt.u64.u32 %rd_off, %r_curs;
@@ -489,8 +498,8 @@ LT_wait:
     @!%p1 bra LT_wait;
 
     cvt.u64.u32 %rd_off, %r_curs;
-    shl.b64 %rd_sptr, %rd_off, 14;
-    mov.u64 %rd_addr, tma_buf;
+    shl.b64 %rd_sptr, %rd_off, 15;
+    mov.u64 %rd_addr, tma_dyn_buf;
     add.u64 %rd_sptr, %rd_sptr, %rd_addr;
     cvt.u64.u32 %rd_off, %r_tid;
     shl.b64 %rd_off, %rd_off, 4;
@@ -500,7 +509,19 @@ LT_wait:
     ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%rd_sptr+4096];
     ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%rd_sptr+8192];
     ld.shared.v4.f32 {%f12,%f13,%f14,%f15}, [%rd_sptr+12288];
+    add.rn.f32 %f0, %f0, %f1;   add.rn.f32 %f2, %f2, %f3;
+    add.rn.f32 %f4, %f4, %f5;   add.rn.f32 %f6, %f6, %f7;
+    add.rn.f32 %f8, %f8, %f9;   add.rn.f32 %f10, %f10, %f11;
+    add.rn.f32 %f12, %f12, %f13; add.rn.f32 %f14, %f14, %f15;
+    add.rn.f32 %f0, %f0, %f2;   add.rn.f32 %f4, %f4, %f6;
+    add.rn.f32 %f8, %f8, %f10;  add.rn.f32 %f12, %f12, %f14;
+    add.rn.f32 %f0, %f0, %f4;   add.rn.f32 %f8, %f8, %f12;
+    add.rn.f32 %f_h0, %f0, %f8;
 
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%rd_sptr+16384];
+    ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%rd_sptr+20480];
+    ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%rd_sptr+24576];
+    ld.shared.v4.f32 {%f12,%f13,%f14,%f15}, [%rd_sptr+28672];
     add.rn.f32 %f0, %f0, %f1;   add.rn.f32 %f2, %f2, %f3;
     add.rn.f32 %f4, %f4, %f5;   add.rn.f32 %f6, %f6, %f7;
     add.rn.f32 %f8, %f8, %f9;   add.rn.f32 %f10, %f10, %f11;
@@ -509,20 +530,27 @@ LT_wait:
     add.rn.f32 %f8, %f8, %f10;  add.rn.f32 %f12, %f12, %f14;
     add.rn.f32 %f0, %f0, %f4;   add.rn.f32 %f8, %f8, %f12;
     add.rn.f32 %f0, %f0, %f8;
+    add.rn.f32 %f0, %f0, %f_h0;
     cvt.f64.f32 %fd_d0, %f0;
     add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
 
     bar.sync 0;
 
-    mov.u64 %rd_tile, %rd_ntile;
-    add.u64 %rd_ntile, %rd_ntile, %rd_stride;
+    add.u64 %rd_tile, %rd_tile, %rd_stride;
+    add.u64 %rd_itile, %rd_itile, %rd_stride;
     add.u64 %rd_ptr, %rd_ptr, %rd_gstep;
-    add.u32 %r_iter, %r_iter, 1;
+    add.u32 %r_curs, %r_curs, 1;
+    setp.eq.u32 %p1, %r_curs, 3;
+    selp.u32 %r_curs, 0, %r_curs, %p1;
+    @%p1 xor.b32 %r_curp, %r_curp, 1;
+    add.u32 %r_isss, %r_isss, 1;
+    setp.eq.u32 %p1, %r_isss, 3;
+    selp.u32 %r_isss, 0, %r_isss, %p1;
     setp.lt.u64 %p0, %rd_tile, %rd_ntiles;
     @%p0 bra LT_loop;
 
 LT_tail:
-    shl.b64 %rd_tstart, %rd_ntiles, 12;
+    shl.b64 %rd_tstart, %rd_ntiles, 13;
     cvt.u64.u32 %rd_idx, %r_bid;
     shl.b64 %rd_idx, %rd_idx, 8;
     cvt.u64.u32 %rd_off, %r_tid;
@@ -1132,6 +1160,12 @@ def _load_libcuda():
         ctypes.c_char_p,
     ]
     lib.cuModuleGetFunction.restype = ctypes.c_int
+    lib.cuFuncSetAttribute.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+    ]
+    lib.cuFuncSetAttribute.restype = ctypes.c_int
     lib.cuLaunchKernel.argtypes = [
         ctypes.c_void_p,
         ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,
@@ -1157,7 +1191,7 @@ def _init_device(dev_idx: int):
     dev = torch.device(f"cuda:{dev_idx}")
     with torch.cuda.device(dev_idx):
         props = torch.cuda.get_device_properties(dev_idx)
-        sm_mult = 2 if _USE_TMA else 6
+        sm_mult = 1 if _USE_TMA else 6
         max_blocks = min(2048, max(1, props.multi_processor_count * sm_mult))
         partials = torch.empty(max_blocks, dtype=torch.float64, device=dev)
         ticket = torch.zeros(1, dtype=torch.int32, device=dev)
@@ -1168,6 +1202,7 @@ def _init_device(dev_idx: int):
         func = ctypes.c_void_p()
         tile_shift = 12
         tile_mask = 4095
+        smem_bytes = 0
         loaded = False
 
         if major >= 10:
@@ -1177,8 +1212,12 @@ def _init_device(dev_idx: int):
                 rc2 = _LIBCUDA.cuModuleGetFunction(ctypes.byref(func), mod, fn_name)
                 if rc2 == 0:
                     if _USE_TMA:
-                        tile_shift = 12
-                        tile_mask = 4095
+                        rc3 = _LIBCUDA.cuFuncSetAttribute(func, 8, 98304)
+                        if rc3 != 0:
+                            raise RuntimeError(f"cuFuncSetAttribute(98304) failed: {rc3}")
+                        tile_shift = 13
+                        tile_mask = 8191
+                        smem_bytes = 98304
                     else:
                         tile_shift = 13
                         tile_mask = 8191
@@ -1204,7 +1243,7 @@ def _init_device(dev_idx: int):
         ctypes.addressof(c_tick),
         ctypes.addressof(c_n),
     )
-    st = (func, mod, partials, ticket, max_blocks, tile_shift, tile_mask, c_in, c_out, c_part, c_tick, c_n, kparams)
+    st = (func, mod, partials, ticket, max_blocks, tile_shift, tile_mask, smem_bytes, c_in, c_out, c_part, c_tick, c_n, kparams)
     _DEV_STATE[dev_idx] = st
     return st
 
@@ -1220,7 +1259,7 @@ def custom_kernel(data: input_t) -> output_t:
     st = _DEV_STATE.get(dev_idx)
     if st is None:
         st = _init_device(dev_idx)
-    func, _mod, _partials, _ticket, max_blocks, tile_shift, tile_mask, c_in, c_out, _cp, _ct, c_n, kparams = st
+    func, _mod, _partials, _ticket, max_blocks, tile_shift, tile_mask, smem_bytes, c_in, c_out, _cp, _ct, c_n, kparams = st
     n = inp.numel()
     c_in.value = inp.data_ptr()
     c_out.value = out_tensor.data_ptr()
@@ -1230,7 +1269,7 @@ def custom_kernel(data: input_t) -> output_t:
         grid = 1
     elif grid > max_blocks:
         grid = max_blocks
-    rc = _LAUNCH(func, grid, 1, 1, 256, 1, 1, 0, None, kparams, None)
+    rc = _LAUNCH(func, grid, 1, 1, 256, 1, 1, smem_bytes, None, kparams, None)
     if rc != 0:
         raise RuntimeError(f"cuLaunchKernel failed: {rc}")
     return out_tensor.view(())
