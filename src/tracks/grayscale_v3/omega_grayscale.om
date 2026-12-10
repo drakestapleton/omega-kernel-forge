@@ -72,8 +72,8 @@ end
 
 fn luma_fma rv f32 gv f32 bv f32 to f32
 t0 = mul bv f32 0.1140f32
-t1 = fma gv f32 0.5870f32 t0
-ret fma rv f32 0.2989f32 t1
+t1 = add mul gv f32 0.5870f32 t0
+ret add mul rv f32 0.2989f32 t1
 end
 
 fn luma_ref rv f32 gv f32 bv f32 to f32

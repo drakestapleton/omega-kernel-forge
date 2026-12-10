@@ -557,7 +557,7 @@ fn direct_row row_in ulong row_w ulong ox ulong to f32
   acc = f32 0.0
   ks = ulong 0
   while lt ks get g_cfg ulong 5 bound 64
-    acc = fma get g_in add row_in add ox ks get g_kern add row_w ks acc
+    acc = add mul get g_in add row_in add ox ks get g_kern add row_w ks acc
     ks = add ks ulong 1
   end
   ret acc
@@ -763,10 +763,14 @@ fn gauss_dot f ulong t ulong o ulong to void
   while lt c get g_cfg ulong 0 bound 64
     xidx = add mul add mul f get g_cfg ulong 12 t get g_cfg ulong 0 c
     widx = add mul add mul f get g_cfg ulong 1 o get g_cfg ulong 0 c
-    ar = fma get g_xr xidx get g_wr widx ar
-    ar = fma neg get g_xi xidx get g_wi widx ar
-    ai = fma get g_xi xidx get g_wr widx ai
-    ai = fma get g_xr xidx get g_wi widx ai
+    xr = get g_xr xidx
+    xi = get g_xi xidx
+    wr = get g_wr widx
+    wi = get g_wi widx
+    ar = add ar mul xr wr
+    ar = sub ar mul xi wi
+    ai = add ai mul xi wr
+    ai = add ai mul xr wi
     c = add c ulong 1
   end
   pidx = add mul add mul f get g_cfg ulong 12 t get g_cfg ulong 1 o
