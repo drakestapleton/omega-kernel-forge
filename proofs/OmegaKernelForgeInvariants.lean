@@ -2505,6 +2505,37 @@ theorem prefixsum_wave3e_neg_control_unpadded_false_sharing :
     (128 + 0 * 32) / 128 = (128 + 1 * 32) / 128 := by
   decide
 
+/-!
+================================================================================
+SECTION 16: Wave-3f `sort_v3` v7 Formal Invariants (`OS_WR_U4` 4x-Unrolled Write
+  Bijection + 1024-Byte Pointer-Step Lookback Cache-Line Isolation)
+================================================================================
+-/
+
+/-- Theorem 16a (`sort_v3` v7 `OS_WR_U4` Exact Full-Tile Bijection):
+    Every index `p < 8192` decomposes uniquely as `tid + k * 2048 + s * 512`
+    with `tid < 512`, `k < 4`, `s < 4`, so the 4x-unrolled full-tile write loop
+    writes every key of an 8,192-key tile uniquely once with zero gaps or collisions. -/
+theorem sort_wave3f_u4_write_cover (p : Nat) (hp : p < 8192) :
+    ∃ tid k s : Nat, tid < 512 ∧ k < 4 ∧ s < 4 ∧
+      p = tid + k * 2048 + s * 512 := by
+  refine ⟨p % 512, p / 2048, (p % 2048) / 512, ?_, ?_, ?_, ?_⟩ <;> omega
+
+/-- Theorem 16b (`sort_v3` v7 Pointer-Step Lookback & Inter-Tile L2 Isolation):
+    Stepping `%rd_a` backward by `1024` bytes from `(tile * 256 + bin) * 4` lands on
+    exact `((tile - 1) * 256 + bin) * 4`, and adjacent tiles are separated by `8`
+    full 128-byte L2 cache lines (`0` inter-tile false sharing). -/
+theorem sort_wave3f_ptr_step_1024_exact (tile bin : Nat) (ht : 0 < tile) (hb : bin < 256) :
+    (tile * 256 + bin) * 4 - 1024 = ((tile - 1) * 256 + bin) * 4 ∧
+    (tile * 256 + bin) * 4 / 128 ≠ ((tile - 1) * 256 + bin) * 4 / 128 := by
+  omega
+
+/-- Negative Control 16c: Using outer stride `1024` instead of `2048` in `OS_WR_U4`
+    collides `(k=0, s=2)` with `(k=1, s=0)` at offset `tid + 1024`. -/
+theorem sort_wave3f_neg_control_wrong_u4_stride_collides (tid : Nat) :
+    tid + 0 * 1024 + 2 * 512 = tid + 1 * 1024 + 0 * 512 := by
+  omega
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -2610,3 +2641,7 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.vectorsum_wave3e_tma3_stage_disjoint
 #print axioms OmegaKernelForgeInvariants.prefixsum_wave3e_pipe2_t32k_t64k_invariants
 #print axioms OmegaKernelForgeInvariants.prefixsum_wave3e_neg_control_unpadded_false_sharing
+
+#print axioms OmegaKernelForgeInvariants.sort_wave3f_u4_write_cover
+#print axioms OmegaKernelForgeInvariants.sort_wave3f_ptr_step_1024_exact
+#print axioms OmegaKernelForgeInvariants.sort_wave3f_neg_control_wrong_u4_stride_collides

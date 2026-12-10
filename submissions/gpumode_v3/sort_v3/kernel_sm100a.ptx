@@ -930,7 +930,7 @@ L_PF_WSC:
     .reg .b64 %rd_src, %rd_dst, %rd_off, %rd_st, %rd_tc, %rd_skp, %rd_a, %rd_b, %rd_o, %rd_sptr;
     .reg .b32 %rk<16>, %rr<8>;
     .reg .b32 %r_n, %r_sh, %r_fl, %r_tid, %r_w, %r_lane, %r_ltm, %r_z, %r_tile, %r_tbase, %r_tval;
-    .reg .b32 %r_sk, %r_swh, %r_shist, %r_sgb, %r_sws, %r_stile, %r_wbase, %r_loc0, %r_loc;
+    .reg .b32 %r_sk, %r_swh, %r_shist, %r_sgb, %r_sws, %r_wbase, %r_loc0, %r_loc;
     .reg .b32 %r_m, %r_d, %r_sd, %r_pm, %r_lp, %r_ibr, %r_bc, %r_rm, %r_ll, %r_pc, %r_nc, %r_base, %r_rk;
     .reg .b32 %r_run, %r_c, %r_wi, %r_we, %r_t0, %r_t1, %r_t2, %r_pos, %r_idx, %r_excl, %r_look, %r_lv;
     .reg .pred %p0, %p1, %p2, %ps, %p_enc, %p_dec, %p_full, %p_val, %p_ldr, %p_upd;
@@ -939,7 +939,6 @@ L_PF_WSC:
     ld.param.u64 %rd_dst, [p_dst];
     ld.param.u64 %rd_off, [p_off];
     ld.param.u64 %rd_st, [p_status];
-    ld.param.u64 %rd_tc, [p_tctr];
     ld.param.u64 %rd_skp, [p_skip];
     ld.param.u32 %r_n, [p_n];
     ld.param.u32 %r_sh, [p_shift];
@@ -964,13 +963,8 @@ L_PF_WSC:
     add.u32 %r_shist, %r_sk, 40960;
     add.u32 %r_sgb, %r_sk, 41984;
     add.u32 %r_sws, %r_sk, 43008;
-    add.u32 %r_stile, %r_sk, 43040;
 
-    setp.eq.u32 %p0, %r_tid, 0;
-    @!%p0 bra OS_TWAIT;
-    atom.global.gpu.add.u32 %r_t0, [%rd_tc], 1;
-    st.shared.u32 [%r_stile], %r_t0;
-OS_TWAIT:
+    mov.u32 %r_tile, %ctaid.x;
     shl.b32 %r_t0, %r_tid, 2;
     add.u32 %r_t1, %r_swh, %r_t0;
     st.shared.u32 [%r_t1 + 0], %r_z;
@@ -978,7 +972,6 @@ OS_TWAIT:
     st.shared.u32 [%r_t1 + 4096], %r_z;
     st.shared.u32 [%r_t1 + 6144], %r_z;
     bar.sync 0;
-    ld.shared.u32 %r_tile, [%r_stile];
     shl.b32 %r_tbase, %r_tile, 13;
     sub.u32 %r_t0, %r_n, %r_tbase;
     min.u32 %r_tval, %r_t0, 8192;
@@ -1545,7 +1538,7 @@ OS_RANK_START:
     setp.eq.u32 %p1, %r_tile, 0;
     selp.b32 %r_t2, 0x80000000, 0x40000000, %p1;
     or.b32 %r_t2, %r_t2, %r_run;
-    st.release.gpu.global.u32 [%rd_sptr], %r_t2;
+    st.relaxed.gpu.global.u32 [%rd_sptr], %r_t2;
 
     mov.u32 %r_wi, %r_run;
     shfl.sync.up.b32 %r_t0|%ps, %r_wi, 1, 0, 0xffffffff;
@@ -1598,13 +1591,9 @@ OS_WSC:
 
     mov.u32 %r_excl, 0;
     @%p1 bra OS_LB_DONE;
-    sub.u32 %r_look, %r_tile, 1;
+    sub.u64 %rd_a, %rd_sptr, 1024;
 OS_LB_SPIN:
-    shl.b32 %r_t1, %r_look, 8;
-    add.u32 %r_t1, %r_t1, %r_tid;
-    mul.wide.u32 %rd_o, %r_t1, 4;
-    add.u64 %rd_a, %rd_st, %rd_o;
-    ld.acquire.gpu.global.u32 %r_lv, [%rd_a];
+    ld.relaxed.gpu.global.u32 %r_lv, [%rd_a];
     shr.u32 %r_t1, %r_lv, 30;
     setp.eq.u32 %p0, %r_t1, 0;
     @%p0 bra OS_LB_SPIN;
@@ -1612,12 +1601,12 @@ OS_LB_SPIN:
     add.u32 %r_excl, %r_excl, %r_t0;
     setp.eq.u32 %p0, %r_t1, 2;
     @%p0 bra OS_LB_PUB;
-    sub.u32 %r_look, %r_look, 1;
+    sub.u64 %rd_a, %rd_a, 1024;
     bra OS_LB_SPIN;
 OS_LB_PUB:
     add.u32 %r_t0, %r_excl, %r_run;
     or.b32 %r_t0, %r_t0, 0x80000000;
-    st.release.gpu.global.u32 [%rd_sptr], %r_t0;
+    st.relaxed.gpu.global.u32 [%rd_sptr], %r_t0;
 OS_LB_DONE:
     mul.wide.u32 %rd_o, %r_tid, 4;
     add.u64 %rd_a, %rd_off, %rd_o;
@@ -1889,6 +1878,34 @@ OS_AFTER_LB:
 OS_SC_DONE:
     bar.sync 0;
     mov.u32 %r_pos, %r_tid;
+    @!%p_full bra OS_WR_LOOP;
+OS_WR_U4:
+    shl.b32 %r_t0, %r_pos, 2;
+    add.u32 %r_t0, %r_sk, %r_t0;
+    ld.shared.u32 %rk0, [%r_t0 + 0];
+    ld.shared.u32 %rk1, [%r_t0 + 2048];
+    ld.shared.u32 %rk2, [%r_t0 + 4096];
+    ld.shared.u32 %rk3, [%r_t0 + 6144];
+    bfe.u32 %r_d, %rk0, %r_sh, 8; shl.b32 %r_t0, %r_d, 2; add.u32 %r_t0, %r_sgb, %r_t0; ld.shared.u32 %rk4, [%r_t0];
+    bfe.u32 %r_d, %rk1, %r_sh, 8; shl.b32 %r_t0, %r_d, 2; add.u32 %r_t0, %r_sgb, %r_t0; ld.shared.u32 %rk5, [%r_t0];
+    bfe.u32 %r_d, %rk2, %r_sh, 8; shl.b32 %r_t0, %r_d, 2; add.u32 %r_t0, %r_sgb, %r_t0; ld.shared.u32 %rk6, [%r_t0];
+    bfe.u32 %r_d, %rk3, %r_sh, 8; shl.b32 %r_t0, %r_d, 2; add.u32 %r_t0, %r_sgb, %r_t0; ld.shared.u32 %rk7, [%r_t0];
+    add.u32 %rk4, %rk4, %r_pos;
+    add.u32 %r_t1, %r_pos, 512; add.u32 %rk5, %rk5, %r_t1;
+    add.u32 %r_t1, %r_pos, 1024; add.u32 %rk6, %rk6, %r_t1;
+    add.u32 %r_t1, %r_pos, 1536; add.u32 %rk7, %rk7, %r_t1;
+    @%p_dec not.b32 %r_m, %rk0; @%p_dec shr.s32 %r_m, %r_m, 31; @%p_dec or.b32 %r_m, %r_m, 0x80000000; @%p_dec xor.b32 %rk0, %rk0, %r_m;
+    @%p_dec not.b32 %r_m, %rk1; @%p_dec shr.s32 %r_m, %r_m, 31; @%p_dec or.b32 %r_m, %r_m, 0x80000000; @%p_dec xor.b32 %rk1, %rk1, %r_m;
+    @%p_dec not.b32 %r_m, %rk2; @%p_dec shr.s32 %r_m, %r_m, 31; @%p_dec or.b32 %r_m, %r_m, 0x80000000; @%p_dec xor.b32 %rk2, %rk2, %r_m;
+    @%p_dec not.b32 %r_m, %rk3; @%p_dec shr.s32 %r_m, %r_m, 31; @%p_dec or.b32 %r_m, %r_m, 0x80000000; @%p_dec xor.b32 %rk3, %rk3, %r_m;
+    mul.wide.u32 %rd_o, %rk4, 4; add.u64 %rd_a, %rd_dst, %rd_o; st.global.cs.b32 [%rd_a], %rk0;
+    mul.wide.u32 %rd_o, %rk5, 4; add.u64 %rd_a, %rd_dst, %rd_o; st.global.cs.b32 [%rd_a], %rk1;
+    mul.wide.u32 %rd_o, %rk6, 4; add.u64 %rd_a, %rd_dst, %rd_o; st.global.cs.b32 [%rd_a], %rk2;
+    mul.wide.u32 %rd_o, %rk7, 4; add.u64 %rd_a, %rd_dst, %rd_o; st.global.cs.b32 [%rd_a], %rk3;
+    add.u32 %r_pos, %r_pos, 2048;
+    setp.lt.u32 %p0, %r_pos, 8192;
+    @%p0 bra OS_WR_U4;
+    bra OS_DONE;
 OS_WR_LOOP:
     setp.ge.u32 %p0, %r_pos, %r_tval;
     @%p0 bra OS_DONE;

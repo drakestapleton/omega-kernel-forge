@@ -1,0 +1,73 @@
+{
+  "gpu": "NVIDIA B200",
+  "cc": "10.0",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "sort_v3_v7": {
+    "audit": {
+      "zero_spill": true,
+      "const256": 0
+    },
+    "distributions_100M": {
+      "normal": {
+        "omega_cold": {
+          "min_us": 2763.776,
+          "p50_us": 2768.752,
+          "mean_us": 2769.346,
+          "p90_us": 2774.016
+        },
+        "torch_sort_cold": {
+          "min_us": 3960.8,
+          "p50_us": 3964.928,
+          "mean_us": 3964.043,
+          "p90_us": 3967.008
+        }
+      },
+      "uniform": {
+        "omega_cold": {
+          "min_us": 2736.096,
+          "p50_us": 2738.176,
+          "mean_us": 2738.846,
+          "p90_us": 2741.248
+        },
+        "torch_sort_cold": null
+      },
+      "duplicates": {
+        "omega_cold": {
+          "min_us": 1519.584,
+          "p50_us": 1523.712,
+          "mean_us": 1523.424,
+          "p90_us": 1525.792
+        },
+        "torch_sort_cold": null
+      },
+      "constant": {
+        "omega_cold": {
+          "min_us": 579.616,
+          "p50_us": 581.664,
+          "mean_us": 582.193,
+          "p90_us": 583.712
+        },
+        "torch_sort_cold": null
+      },
+      "sorted": {
+        "omega_cold": {
+          "min_us": 1996.768,
+          "p50_us": 2011.168,
+          "mean_us": 2012.053,
+          "p90_us": 2027.52
+        },
+        "torch_sort_cold": null
+      },
+      "reverse": {
+        "omega_cold": {
+          "min_us": 1503.232,
+          "p50_us": 1507.328,
+          "mean_us": 1507.572,
+          "p90_us": 1509.376
+        },
+        "torch_sort_cold": null
+      }
+    }
+  }
+}
