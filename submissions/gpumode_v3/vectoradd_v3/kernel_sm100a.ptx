@@ -10,13 +10,7 @@
 )
 .maxntid 256, 1, 1
 {
-    .shared .align 128 .b8 smem_a0[8192];
-    .shared .align 128 .b8 smem_b0[8192];
-    .shared .align 128 .b8 smem_a1[8192];
-    .shared .align 128 .b8 smem_b1[8192];
-    .shared .align 8   .b64 mbar0[1];
-    .shared .align 8   .b64 mbar1[1];
-    .reg .pred %p<6>;
+    .reg .pred %p<5>;
     .reg .b16  %h<4>;
     .reg .b32  %va<8>, %vb<8>;
     .reg .u32  %r<8>;
@@ -27,7 +21,7 @@
     ld.param.u64 %rd2, [param_c];
     ld.param.u64 %rd3, [param_n];
 
-    shr.u64 %rd4, %rd3, 15;
+    shr.u64 %rd4, %rd3, 12;
     mov.u32 %r0, %ctaid.x;
     cvt.u64.u32 %rd7, %r0;
     setp.ge.u64 %p1, %rd7, %rd4;
@@ -39,49 +33,16 @@
     selp.u64 %rd5, %rd1, %rd0, %p0;
     selp.u64 %rd6, %rd0, %rd1, %p0;
 
-    shl.b64 %rd10, %rd7, 16;
+    shl.b64 %rd10, %rd7, 13;
+    cvt.u64.u32 %rd8, %r1;
+    shl.b64 %rd8, %rd8, 5;
+    add.u64 %rd10, %rd10, %rd8;
     add.u64 %rd5, %rd5, %rd10;
     add.u64 %rd6, %rd6, %rd10;
     add.u64 %rd2, %rd2, %rd10;
 
-    cvt.u64.u32 %rd8, %r1;
-    shl.b64 %rd8, %rd8, 4;
-    mov.u64 %rd9, smem_a0;
-    mov.u64 %rd11, smem_b0;
-    mov.u64 %rd12, smem_a1;
-    mov.u64 %rd13, smem_b1;
-    add.u64 %rd9, %rd9, %rd8;
-    add.u64 %rd11, %rd11, %rd8;
-    add.u64 %rd12, %rd12, %rd8;
-    add.u64 %rd13, %rd13, %rd8;
-
-    createpolicy.fractional.L2::evict_first.b64 %rd15, 1.0;
-    setp.eq.u32 %p2, %r1, 0;
-    @%p2 mbarrier.init.shared::cta.b64 [mbar0], 1;
-    @%p2 mbarrier.init.shared::cta.b64 [mbar1], 1;
-    @%p2 fence.proxy.async.shared::cta;
-    bar.sync 0;
-
-    @%p2 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar0], 16384;
-    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [smem_a0], [%rd5], 8192, [mbar0], %rd15;
-    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [smem_b0], [%rd6], 8192, [mbar0], %rd15;
-    add.u64 %rd5, %rd5, 8192;
-    add.u64 %rd6, %rd6, 8192;
-    mov.u32 %r2, 3;
-    mov.u32 %r4, 0;
-
-$L_TMA_LOOP:
-$L_WA:
-    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p3, [mbar0], %r4;
-    @!%p3 bra $L_WA;
-    @%p2 cp.async.bulk.wait_group.read 0;
-    @%p2 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar1], 16384;
-    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [smem_a1], [%rd5], 8192, [mbar1], %rd15;
-    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [smem_b1], [%rd6], 8192, [mbar1], %rd15;
-    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd9];
-    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd11];
-    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd9+4096];
-    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd11+4096];
+    ld.global.cs.L2::256B.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd5];
+    ld.global.cs.L2::256B.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd6];
     add.rn.f16x2 %va0, %va0, %vb0;
     add.rn.f16x2 %va1, %va1, %vb1;
     add.rn.f16x2 %va2, %va2, %vb2;
@@ -90,99 +51,7 @@ $L_WA:
     add.rn.f16x2 %va5, %va5, %vb5;
     add.rn.f16x2 %va6, %va6, %vb6;
     add.rn.f16x2 %va7, %va7, %vb7;
-    st.shared.v4.b32 [%rd9], {%va0,%va1,%va2,%va3};
-    st.shared.v4.b32 [%rd9+4096], {%va4,%va5,%va6,%va7};
-    fence.proxy.async.shared::cta;
-    bar.sync 0;
-    @%p2 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd2], [smem_a0], 8192, %rd15;
-    @%p2 cp.async.bulk.commit_group;
-    add.u64 %rd5, %rd5, 8192;
-    add.u64 %rd6, %rd6, 8192;
-    add.u64 %rd2, %rd2, 8192;
-
-$L_WB:
-    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p3, [mbar1], %r4;
-    @!%p3 bra $L_WB;
-    @%p2 cp.async.bulk.wait_group.read 0;
-    @%p2 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar0], 16384;
-    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [smem_a0], [%rd5], 8192, [mbar0], %rd15;
-    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [smem_b0], [%rd6], 8192, [mbar0], %rd15;
-    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd12];
-    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd13];
-    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd12+4096];
-    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd13+4096];
-    add.rn.f16x2 %va0, %va0, %vb0;
-    add.rn.f16x2 %va1, %va1, %vb1;
-    add.rn.f16x2 %va2, %va2, %vb2;
-    add.rn.f16x2 %va3, %va3, %vb3;
-    add.rn.f16x2 %va4, %va4, %vb4;
-    add.rn.f16x2 %va5, %va5, %vb5;
-    add.rn.f16x2 %va6, %va6, %vb6;
-    add.rn.f16x2 %va7, %va7, %vb7;
-    st.shared.v4.b32 [%rd12], {%va0,%va1,%va2,%va3};
-    st.shared.v4.b32 [%rd12+4096], {%va4,%va5,%va6,%va7};
-    fence.proxy.async.shared::cta;
-    bar.sync 0;
-    @%p2 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd2], [smem_a1], 8192, %rd15;
-    @%p2 cp.async.bulk.commit_group;
-    add.u64 %rd5, %rd5, 8192;
-    add.u64 %rd6, %rd6, 8192;
-    add.u64 %rd2, %rd2, 8192;
-
-    xor.b32 %r4, %r4, 1;
-    sub.u32 %r2, %r2, 1;
-    setp.ne.u32 %p4, %r2, 0;
-    @%p4 bra $L_TMA_LOOP;
-
-$L_WE0:
-    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p3, [mbar0], 1;
-    @!%p3 bra $L_WE0;
-    @%p2 cp.async.bulk.wait_group.read 0;
-    @%p2 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar1], 16384;
-    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [smem_a1], [%rd5], 8192, [mbar1], %rd15;
-    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [smem_b1], [%rd6], 8192, [mbar1], %rd15;
-    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd9];
-    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd11];
-    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd9+4096];
-    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd11+4096];
-    add.rn.f16x2 %va0, %va0, %vb0;
-    add.rn.f16x2 %va1, %va1, %vb1;
-    add.rn.f16x2 %va2, %va2, %vb2;
-    add.rn.f16x2 %va3, %va3, %vb3;
-    add.rn.f16x2 %va4, %va4, %vb4;
-    add.rn.f16x2 %va5, %va5, %vb5;
-    add.rn.f16x2 %va6, %va6, %vb6;
-    add.rn.f16x2 %va7, %va7, %vb7;
-    st.shared.v4.b32 [%rd9], {%va0,%va1,%va2,%va3};
-    st.shared.v4.b32 [%rd9+4096], {%va4,%va5,%va6,%va7};
-    fence.proxy.async.shared::cta;
-    bar.sync 0;
-    @%p2 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd2], [smem_a0], 8192, %rd15;
-    @%p2 cp.async.bulk.commit_group;
-    add.u64 %rd2, %rd2, 8192;
-
-$L_WE1:
-    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p3, [mbar1], 1;
-    @!%p3 bra $L_WE1;
-    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd12];
-    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd13];
-    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd12+4096];
-    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd13+4096];
-    add.rn.f16x2 %va0, %va0, %vb0;
-    add.rn.f16x2 %va1, %va1, %vb1;
-    add.rn.f16x2 %va2, %va2, %vb2;
-    add.rn.f16x2 %va3, %va3, %vb3;
-    add.rn.f16x2 %va4, %va4, %vb4;
-    add.rn.f16x2 %va5, %va5, %vb5;
-    add.rn.f16x2 %va6, %va6, %vb6;
-    add.rn.f16x2 %va7, %va7, %vb7;
-    st.shared.v4.b32 [%rd12], {%va0,%va1,%va2,%va3};
-    st.shared.v4.b32 [%rd12+4096], {%va4,%va5,%va6,%va7};
-    fence.proxy.async.shared::cta;
-    bar.sync 0;
-    @%p2 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd2], [smem_a1], 8192, %rd15;
-    @%p2 cp.async.bulk.commit_group;
-    @%p2 cp.async.bulk.wait_group.read 0;
+    st.global.cs.v8.b32 [%rd2], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7};
 
 $L_AFTER_MAIN:
     mov.u32 %r5, %ctaid.x;
@@ -195,8 +64,8 @@ $L_AFTER_MAIN:
     ld.param.u64 %rd3, [param_n];
 
     shr.u64 %rd4, %rd3, 4;
-    shr.u64 %rd5, %rd3, 15;
-    shl.b64 %rd5, %rd5, 11;
+    shr.u64 %rd5, %rd3, 12;
+    shl.b64 %rd5, %rd5, 8;
     mov.u32 %r6, %tid.x;
     cvt.u64.u32 %rd6, %r6;
     add.u64 %rd7, %rd5, %rd6;
@@ -210,8 +79,8 @@ $L_V8_TAIL_LOOP:
     add.u64 %rd10, %rd1, %rd8;
     add.u64 %rd11, %rd2, %rd8;
 
-    ld.global.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd9];
-    ld.global.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd10];
+    ld.global.cs.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd9];
+    ld.global.cs.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd10];
 
     add.rn.f16x2 %va0, %va0, %vb0;
     add.rn.f16x2 %va1, %va1, %vb1;
@@ -222,7 +91,7 @@ $L_V8_TAIL_LOOP:
     add.rn.f16x2 %va6, %va6, %vb6;
     add.rn.f16x2 %va7, %va7, %vb7;
 
-    st.global.v8.b32 [%rd11], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7};
+    st.global.cs.v8.b32 [%rd11], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7};
 
     add.u64 %rd7, %rd7, 256;
     bra $L_V8_TAIL_LOOP;
