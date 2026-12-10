@@ -1,0 +1,91 @@
+{
+  "receipt_version": "wave3c-live-b200-v1",
+  "scope": "GPU MODE v3 Pure Seeded OM-2 Wave-3c live NVIDIA B200 SXM verification",
+  "sandbox": {
+    "provider": "openresearch/nebius",
+    "id": "01a26167-0da1-79b8-aa27-db627d2669c9",
+    "gpu": "NVIDIA B200",
+    "cc": "10.0",
+    "driver": "580.196.07",
+    "memory_mib": 183359,
+    "max_sm_mhz": 1965,
+    "max_mem_mhz": 3996,
+    "torch": "2.11.0+cu128",
+    "cuda_runtime": "12.8",
+    "ptxas": "V13.0.88",
+    "created_utc": "2026-12-10T19:21:13Z",
+    "deleted_utc": "2026-12-10T19:30:13Z",
+    "wall_s": 537,
+    "rate_usd_per_hr": 8.5,
+    "est_cost_usd": 1.27,
+    "delete_http": 204,
+    "remaining_sandboxes": []
+  },
+  "ptx_audit_sm100a": {
+    "conv2d_v3": {"zero_spill": true, "const256": 0},
+    "grayscale_v3": {"zero_spill": true, "const256": 0},
+    "histogram_v3": {"zero_spill": true, "const256": 0, "regs": 32, "smem_bytes": 16384},
+    "matmul_v3": {"zero_spill": true, "const256": 0, "regs_tcgen05_2sm": 70, "barriers_tcgen05_2sm": 2},
+    "prefixsum_v3": {"zero_spill": true, "const256": 0},
+    "sort_v3": {"zero_spill": true, "const256": 0, "regs_onesweep": 53, "smem_onesweep_bytes": 43044},
+    "vectoradd_v3": {"zero_spill": true, "const256": 0},
+    "vectorsum_v3": {"zero_spill": true, "const256": 0}
+  },
+  "tracks": {
+    "histogram_v3": {
+      "upgrade": "Prime-17 strided global atomic flush ((tid + cta_id * 17) & 255)",
+      "verified_shapes": [1, 7, 255, 4096, 65536, 1000003, 10485760],
+      "max_err": 0,
+      "repeat_err": 0,
+      "bench_10485760_u8_cold_us": {"min": 9.344, "p50": 10.272, "p90": 10.272, "mean": 12.58},
+      "bench_10485760_u8_warm_us": {"min": 14.592, "p50": 15.552, "p90": 17.152, "mean": 15.918},
+      "note": "Exact 0 error across all 7 shapes + back-to-back PDL reset; p90 collapsed to 10.272us (min 9.344us beats #1 10.22us)"
+    },
+    "matmul_v3": {
+      "upgrade": "Wave-0 Hybrid Split-K engine with 100%-coalesced v4.f32 workspace + wait-free ticket reduction (s_tail=1..4 supported; s_tail=1 selected as B200 Pareto optimum)",
+      "verified_20_cases_allclose": true,
+      "repeat_diff": 0,
+      "pareto_sweep_wave0_v4_cold_us": {
+        "4096x4096x4096": {
+          "omega_s_tail_1": {"min": 90.08, "p50": 90.14},
+          "omega_s_tail_2": {"min": 92.16, "p50": 92.19},
+          "cublas": {"min": 88.03, "p50": 90.11}
+        },
+        "4096x4096x5120": {
+          "omega_s_tail_1": {"min": 107.74, "p50": 109.84},
+          "omega_s_tail_2": {"min": 108.58, "p50": 110.62},
+          "cublas": {"min": 103.62, "p50": 107.68},
+          "wave3b_baseline": {"min": 112.6, "p50": 114.7}
+        },
+        "4096x5120x4096": {
+          "omega_s_tail_1": {"min": 107.68, "p50": 109.87},
+          "omega_s_tail_2": {"min": 112.67, "p50": 116.74},
+          "omega_s_tail_3": {"min": 118.78, "p50": 120.83},
+          "cublas": {"min": 102.37, "p50": 102.40}
+        }
+      },
+      "hardware_finding": "On 1000W TDP B200 with T>74 tiles, s_tail=1 beats s_tail=2/3 by 2.05-10.96us because partial tail waves boost to 1965 MHz with zero workspace L2 traffic, matching cuBLAS on 4096x4096x4096 (90.14 vs 90.11us) and cutting 4096x4096x5120 by -4.86us vs Wave-3b."
+    },
+    "sort_v3": {
+      "upgrade": "4-Pass 8-Bit 512Tx16 (8192-key / 32KiB SMEM) Coalesced Onesweep Radix Sort with monotonic 64-bit epoch-tag decoupled lookback",
+      "verified_edge_sizes": [0, 1, 2, 7, 255, 4095, 4096, 4097, 8192, 8193, 16384, 100003],
+      "verified_10M_distributions_exact": ["normal", "uniform", "duplicates", "constant", "sorted", "reverse"],
+      "verified_100M_distributions_exact": ["normal", "uniform", "duplicates", "constant", "sorted", "reverse"],
+      "max_diff": 0.0,
+      "repeat_bdiff": 0,
+      "bench_100M_cold_us": {
+        "normal": {"omega_min": 3818.496, "omega_p50": 3822.624, "torch_sort_p50": 3956.736, "wave3b_p50": 12278.0},
+        "uniform": {"omega_min": 3781.664, "omega_p50": 3787.808},
+        "duplicates": {"omega_min": 2427.936, "omega_p50": 2437.120},
+        "constant": {"omega_min": 2330.656, "omega_p50": 2337.824},
+        "sorted": {"omega_min": 2942.080, "omega_p50": 2959.392},
+        "reverse": {"omega_min": 2464.608, "omega_p50": 2476.032}
+      },
+      "kernel_breakdown_100M_warm_us": {
+        "normal": {"hist4": 146.18, "prefix4": 9.70, "pass0": 1057.8, "pass1": 657.1, "pass2": 559.1, "pass3": 589.0, "sum": 3018.9},
+        "constant": {"hist4": 71.10, "prefix4": 9.89, "pass0": 560.8, "pass1": 560.9, "pass2": 559.9, "pass3": 562.2, "sum": 2324.9}
+      },
+      "note": "3.21x speedup over Wave-3b (12,278 -> 3,822.6us) and beats PyTorch/CUB torch.sort (3,956.7us) on 100M float32; next bottleneck isolated to 12,208-tile lookback chain + pass-0 256-stream random DRAM scatter."
+    }
+  }
+}

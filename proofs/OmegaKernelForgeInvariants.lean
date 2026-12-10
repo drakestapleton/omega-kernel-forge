@@ -1932,6 +1932,333 @@ theorem matmul_wave3_neg_control_nonbijective_mask_collides :
     ∃ (r c1 c2 : Fin 8), c1 ≠ c2 ∧ brokenTmaSwzOr r c1 = brokenTmaSwzOr r c2 :=
   ⟨⟨1, by omega⟩, ⟨0, by omega⟩, ⟨1, by omega⟩, by decide, by decide⟩
 
+/-!
+================================================================================
+SECTION 11: `matmul_v3` Wave-3c — Hybrid 4-Wave + Split-K Tail Schedule
+Model-to-system link: `src/tracks/matmul_v3/omega_matmul.om` (`omega_gemm_tcgen05_2sm`)
+  PTX: `k_start = (s * KT) / S; k_end = ((s + 1) * KT) / S; half_id = tail_idx*2 + cta_rank;`
+================================================================================
+-/
+
+/-- Exact K-tile partition start for split `s` of `S` over `kt` K-tiles. -/
+def hybridKStart (kt S s : Nat) : Nat :=
+  (s * kt) / S
+
+/-- Exact K-tile partition end for split `s` of `S` over `kt` K-tiles. -/
+def hybridKEnd (kt S s : Nat) : Nat :=
+  ((s + 1) * kt) / S
+
+/-- Theorem 11a (Exact K-Partition Contiguity & Endpoints):
+    Split `s` ends exactly where split `s + 1` begins, split `0` starts at `0`,
+    and split `S - 1` ends at `kt` for ALL `kt : Nat, S > 0`. -/
+theorem matmul_wave3c_kpart_contiguous (kt S : Nat) (hS : 0 < S) :
+    hybridKStart kt S 0 = 0 ∧
+    hybridKEnd kt S (S - 1) = kt ∧
+    (∀ s : Nat, hybridKEnd kt S s = hybridKStart kt S (s + 1)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold hybridKStart
+    simp
+  · unfold hybridKEnd
+    have h1 : S - 1 + 1 = S := by omega
+    rw [h1, Nat.mul_div_right kt hS]
+  · intro s
+    rfl
+
+private theorem hybridKStart_mono (kt S : Nat) (s : Nat) :
+    hybridKStart kt S s ≤ hybridKEnd kt S s := by
+  unfold hybridKStart hybridKEnd
+  apply Nat.div_le_div_right
+  have : s * kt ≤ (s + 1) * kt := by
+    rw [Nat.add_mul, Nat.one_mul]
+    omega
+  exact this
+
+/-- Theorem 11b (K-Partition Exact Conservation & Non-Empty Splits):
+    Every split is strictly non-empty when `S ≤ kt`, and the telescoping sum of
+    all `S` split widths equals `kt` exactly. -/
+theorem matmul_wave3c_kpart_conservation (kt S : Nat) (hS : 0 < S) (hge : S ≤ kt) :
+    (∀ s : Nat, s < S → hybridKStart kt S s < hybridKEnd kt S s) ∧
+    (∀ n : Nat, (List.range n).foldl (fun acc s => acc + (hybridKEnd kt S s - hybridKStart kt S s)) 0
+      = hybridKStart kt S n) := by
+  constructor
+  · intro s _
+    unfold hybridKStart hybridKEnd
+    have hadd : (s + 1) * kt = s * kt + kt := by
+      rw [Nat.add_mul, Nat.one_mul]
+    rw [hadd]
+    have hstep : (s * kt + S) / S = s * kt / S + 1 := Nat.add_div_right (s * kt) hS
+    have hle : (s * kt + S) / S ≤ (s * kt + kt) / S := Nat.div_le_div_right (by omega)
+    omega
+  · intro n
+    induction n with
+    | zero =>
+      simp [hybridKStart]
+    | succ m ih =>
+      rw [List.range_succ, List.foldl_append]
+      simp only [List.foldl_cons, List.foldl_nil]
+      rw [ih]
+      have hm := hybridKStart_mono kt S m
+      change hybridKStart kt S m + (hybridKEnd kt S m - hybridKStart kt S m) = hybridKStart kt S (m + 1)
+      have hlink : hybridKEnd kt S m = hybridKStart kt S (m + 1) := rfl
+      omega
+
+/-- Hybrid tail cluster-to-(tail_idx, split_idx) forward map (`c < rem * S`). -/
+def hybridTailDecode (S c : Nat) : Nat × Nat :=
+  (c / S, c % S)
+
+/-- Inverse map `(tail_idx, split_idx) -> cluster_id`. -/
+def hybridTailEncode (S tailIdx s : Nat) : Nat :=
+  tailIdx * S + s
+
+/-- Theorem 11c (Hybrid Tail Cluster Bijection & Workspace Slice Bound):
+    For any `rem, S, nc` with `0 < S` and `rem * S ≤ nc`, `(tailIdx, s) <-> c`
+    is an exact bijection between `Fin rem × Fin S` and `Fin (rem * S)`, AND
+    every CTA half-tile workspace index `(tailIdx * 2 + rank) * S + s` is
+    strictly bounded by `2 * nc` (`≤ 148` on 74-cluster B200). -/
+theorem matmul_wave3c_hybrid_tile_split_bijection
+    (rem S nc : Nat) (hS : 0 < S) (hfit : rem * S ≤ nc) :
+    (∀ (t : Fin rem) (s : Fin S),
+      hybridTailDecode S (hybridTailEncode S t.val s.val) = (t.val, s.val) ∧
+      hybridTailEncode S t.val s.val < rem * S) ∧
+    (∀ (c : Fin (rem * S)),
+      let p := hybridTailDecode S c.val
+      p.1 < rem ∧ p.2 < S ∧ hybridTailEncode S p.1 p.2 = c.val) ∧
+    (∀ (t : Fin rem) (rank : Fin 2) (s : Fin S),
+      (t.val * 2 + rank.val) * S + s.val < 2 * nc) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro t s
+    unfold hybridTailDecode hybridTailEncode
+    have hs := s.isLt
+    have ht := t.isLt
+    constructor
+    · apply Prod.ext
+      · rw [Nat.mul_comm t.val S, Nat.mul_add_div hS, Nat.div_eq_of_lt hs, Nat.add_zero]
+      · rw [Nat.mul_comm t.val S, Nat.mul_add_mod, Nat.mod_eq_of_lt hs]
+    · have h1 : t.val + 1 ≤ rem := ht
+      have h2 : (t.val + 1) * S ≤ rem * S := Nat.mul_le_mul_right S h1
+      rw [Nat.add_mul, Nat.one_mul] at h2
+      omega
+  · intro c
+    unfold hybridTailDecode hybridTailEncode
+    dsimp only
+    have hc := c.isLt
+    refine ⟨?_, Nat.mod_lt c.val hS, ?_⟩
+    · have hc' : c.val < S * rem := Nat.lt_of_lt_of_eq hc (Nat.mul_comm rem S)
+      exact Nat.div_lt_of_lt_mul hc'
+    · rw [Nat.mul_comm (c.val / S) S]
+      exact Nat.div_add_mod c.val S
+  · intro t rank s
+    have ht := t.isLt; have hr := rank.isLt; have hs := s.isLt
+    have h1 : t.val * 2 + rank.val + 1 ≤ 2 * rem := by omega
+    have h2 : (t.val * 2 + rank.val + 1) * S ≤ (2 * rem) * S := Nat.mul_le_mul_right S h1
+    rw [Nat.add_mul, Nat.one_mul] at h2
+    have h3 : (2 * rem) * S = 2 * (rem * S) := by rw [Nat.mul_assoc]
+    have h4 : 2 * (rem * S) ≤ 2 * nc := Nat.mul_le_mul_left 2 hfit
+    omega
+
+/-- Negative Control 11: An off-by-one K-split formula `[s * (kt/S), (s+1) * (kt/S) + 1)`
+    overlaps on K-slice `21` for `kt = 64, S = 3` (double-counting a K-tile),
+    while truncating to `3 * (64 / 3) = 63` drops K-slice `63`! -/
+theorem matmul_wave3c_neg_control_offbyone_k_overlap :
+    (0 < (1 * (64 / 3) + 1) - 1 * (64 / 3)) ∧
+    (21 < (0 + 1) * (64 / 3) + 1 ∧ 1 * (64 / 3) ≤ 21) ∧
+    (3 * (64 / 3) < 64) := by
+  decide
+
+/-!
+================================================================================
+SECTION 12: `sort_v3` Wave-3c — 4-Pass 8-Bit SMEM-Coalesced Onesweep Radix Sort
+Model-to-system link: `src/tracks/sort_v3/omega_sort.om` (`omega_sort_onesweep`)
+  PTX: `gbase = g_off + excl_prev - local_off; g_idx = gbase + pos;`
+================================================================================
+-/
+
+/-- Theorem 12a (Exact `UInt32` Onesweep Coalesced Scatter Base Identity):
+    For ALL `gOff exclPrev localOff localRank : UInt32`, subtracting `localOff`
+    once per bin and adding `pos = localOff + localRank` per key recovers the
+    exact destination `gOff + exclPrev + localRank` with zero wraparound error. -/
+theorem sort_wave3c_onesweep_gbase_exact
+    (gOff exclPrev localOff localRank : UInt32) :
+    ((gOff + exclPrev - localOff) + (localOff + localRank)) =
+    gOff + exclPrev + localRank := by
+  apply UInt32.toBitVec_inj.mp
+  simp only [UInt32.toBitVec_add, UInt32.toBitVec_sub]
+  bv_omega
+
+/-- Lower `8 * p` bits of a 32-bit key. -/
+def lowBytes (p : Nat) (x : Nat) : Nat :=
+  x % (2 ^ (8 * p))
+
+/-- Byte `p` (8-bit radix digit) of a 32-bit key. -/
+def byteDigit (p : Nat) (x : Nat) : Nat :=
+  (x / (2 ^ (8 * p))) % 256
+
+/-- Theorem 12b (8-Bit Radix Digit-Stability Inductive Step):
+    If two keys `a, b` satisfy the radix-pass invariant after pass `p`:
+    either `byteDigit p a < byteDigit p b`, or (`byteDigit p a = byteDigit p b`
+    and `lowBytes p a ≤ lowBytes p b` by pass stability), then they are ordered
+    on all lower `8 * (p + 1)` bits (`lowBytes (p + 1) a ≤ lowBytes (p + 1) b`). -/
+theorem sort_wave3c_digit_stability_step (p a b : Nat)
+    (h : byteDigit p a < byteDigit p b ∨
+         (byteDigit p a = byteDigit p b ∧ lowBytes p a ≤ lowBytes p b)) :
+    lowBytes (p + 1) a ≤ lowBytes (p + 1) b := by
+  unfold lowBytes byteDigit at *
+  have hpow : 2 ^ (8 * (p + 1)) = 2 ^ (8 * p) * 256 := by
+    have : 256 = 2 ^ 8 := by decide
+    rw [this, ← Nat.pow_add]
+    have hmul : 8 * (p + 1) = 8 * p + 8 := by omega
+    rw [hmul]
+  rw [hpow]
+  have hpos : 0 < 2 ^ (8 * p) := Nat.two_pow_pos (8 * p)
+  have hda : a % (2 ^ (8 * p) * 256) =
+      a % (2 ^ (8 * p)) + 2 ^ (8 * p) * ((a / (2 ^ (8 * p))) % 256) := by
+    have hq := Nat.div_add_mod (a / (2 ^ (8 * p))) 256
+    have hr := Nat.div_add_mod a (2 ^ (8 * p))
+    have hdd : a / (2 ^ (8 * p)) / 256 = a / (2 ^ (8 * p) * 256) := Nat.div_div_eq_div_mul a (2 ^ (8 * p)) 256
+    have hdm := Nat.div_add_mod a (2 ^ (8 * p) * 256)
+    have h1 : 2 ^ (8 * p) * (a / (2 ^ (8 * p))) =
+        2 ^ (8 * p) * (256 * (a / (2 ^ (8 * p) * 256)) + (a / (2 ^ (8 * p))) % 256) := by
+      rw [← hdd, hq]
+    rw [Nat.mul_add, ← Nat.mul_assoc] at h1
+    omega
+  have hdb : b % (2 ^ (8 * p) * 256) =
+      b % (2 ^ (8 * p)) + 2 ^ (8 * p) * ((b / (2 ^ (8 * p))) % 256) := by
+    have hq := Nat.div_add_mod (b / (2 ^ (8 * p))) 256
+    have hr := Nat.div_add_mod b (2 ^ (8 * p))
+    have hdd : b / (2 ^ (8 * p)) / 256 = b / (2 ^ (8 * p) * 256) := Nat.div_div_eq_div_mul b (2 ^ (8 * p)) 256
+    have hdm := Nat.div_add_mod b (2 ^ (8 * p) * 256)
+    have h1 : 2 ^ (8 * p) * (b / (2 ^ (8 * p))) =
+        2 ^ (8 * p) * (256 * (b / (2 ^ (8 * p) * 256)) + (b / (2 ^ (8 * p))) % 256) := by
+      rw [← hdd, hq]
+    rw [Nat.mul_add, ← Nat.mul_assoc] at h1
+    omega
+  rw [hda, hdb]
+  have hma : a % (2 ^ (8 * p)) < 2 ^ (8 * p) := Nat.mod_lt a hpos
+  rcases h with hlt | ⟨heq, hle⟩
+  · have hmul : 2 ^ (8 * p) * ((a / (2 ^ (8 * p))) % 256 + 1) ≤
+                2 ^ (8 * p) * ((b / (2 ^ (8 * p))) % 256) :=
+      Nat.mul_le_mul_left (2 ^ (8 * p)) hlt
+    rw [Nat.mul_add, Nat.mul_one] at hmul
+    omega
+  · rw [heq]
+    omega
+
+/-- Corollary 12c (4-Pass 8-Bit Radix Completeness for ALL `UInt32`):
+    On `UInt32` (`< 2^32`), `lowBytes 4 a = a.toNat`, so ordering on lower 32
+    bits is exact full `UInt32` ordering. -/
+theorem sort_wave3c_4pass_complete (a b : UInt32)
+    (h : lowBytes 4 a.toNat ≤ lowBytes 4 b.toNat) :
+    a ≤ b := by
+  unfold lowBytes at h
+  have ha : a.toNat < 2 ^ (8 * 4) := a.toBitVec.isLt
+  have hb : b.toNat < 2 ^ (8 * 4) := b.toBitVec.isLt
+  rw [Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at h
+  exact h
+
+/-- Theorem 12d (Onesweep Permutation Slot Injectivity & Conservation):
+    For disjoint bin offset ranges `[off d, off d + tot d)` and disjoint tile
+    sub-ranges `[tExcl t d, tExcl t d + tCnt t d)` inside each bin, distinct
+    `(digit, tile, local_rank)` items map to strictly distinct global indices. -/
+theorem sort_wave3c_permutation_disjoint
+    (off tot : Nat → Nat) (tExcl tCnt : Nat → Nat → Nat)
+    (hbin : ∀ d1 d2, d1 < d2 → off d1 + tot d1 ≤ off d2)
+    (htile : ∀ d t1 t2, t1 < t2 → tExcl t1 d + tCnt t1 d ≤ tExcl t2 d)
+    (htfit : ∀ d t, tExcl t d + tCnt t d ≤ tot d)
+    (d1 d2 t1 t2 r1 r2 : Nat)
+    (hr1 : r1 < tCnt t1 d1) (hr2 : r2 < tCnt t2 d2)
+    (hne : d1 ≠ d2 ∨ t1 ≠ t2 ∨ r1 ≠ r2) :
+    off d1 + tExcl t1 d1 + r1 ≠ off d2 + tExcl t2 d2 + r2 := by
+  intro heq
+  by_cases hd : d1 = d2
+  · subst hd
+    by_cases ht : t1 = t2
+    · subst ht
+      rcases hne with h1 | h2 | h3
+      · exact h1 rfl
+      · exact h2 rfl
+      · omega
+    · by_cases hlt : t1 < t2
+      · have := htile d1 t1 t2 hlt; omega
+      · have hgt : t2 < t1 := by omega
+        have := htile d1 t2 t1 hgt; omega
+  · by_cases hlt : d1 < d2
+    · have h1 := hbin d1 d2 hlt
+      have h2 := htfit d1 t1
+      omega
+    · have hgt : d2 < d1 := by omega
+      have h1 := hbin d2 d1 hgt
+      have h2 := htfit d2 t2
+      omega
+
+/-- Negative Control 12: An unstable pass-1 (`shift = 8`) that swaps two keys
+    sharing byte 1 (`0x00000101` and `0x00000102`) destroys the sorted order
+    established by pass 0 (`lowBytes 2 0x00000102 > lowBytes 2 0x00000101`)! -/
+theorem sort_wave3c_neg_control_unstable_pass_breaks_order :
+    byteDigit 1 0x00000101 = byteDigit 1 0x00000102 ∧
+    lowBytes 1 0x00000101 < lowBytes 1 0x00000102 ∧
+    ¬ (lowBytes 2 0x00000102 ≤ lowBytes 2 0x00000101) := by
+  decide
+
+/-!
+================================================================================
+SECTION 13: `histogram_v3` Wave-3c — Prime-17 Strided Global Atomic Flush
+Model-to-system link: `src/tracks/histogram_v3/omega_histogram.om` (`L_REDUCE_CTA`)
+  PTX: `mad.lo.u32 %r_ooff, %r_ctaid, 17, %r_tid; and.b32 %r_ooff, %r_ooff, 255;`
+================================================================================
+-/
+
+/-- Prime-17 strided global flush bin index for CTA `c` and thread `t`. -/
+def histPrime17Bin (c t : Nat) : Nat :=
+  (t + c * 17) % 256
+
+/-- Exact inverse mapping a bin `b` back to the owning thread `t` in CTA `c`. -/
+def histPrime17BinInv (c b : Nat) : Nat :=
+  (b + 256 - (c * 17) % 256) % 256
+
+/-- Theorem 13a (Prime-17 Global Flush Bijection for ALL CTA IDs `c : Nat`):
+    Every CTA `c` flushes every bin `0..255` exactly once (bijection on `Fin 256`). -/
+theorem hist_wave3c_prime17_bijective (c : Nat) :
+    (∀ t : Fin 256, histPrime17BinInv c (histPrime17Bin c t.val) = t.val) ∧
+    (∀ b : Fin 256, histPrime17Bin c (histPrime17BinInv c b.val) = b.val) := by
+  constructor
+  · intro t
+    unfold histPrime17Bin histPrime17BinInv
+    have ht := t.isLt
+    omega
+  · intro b
+    unfold histPrime17Bin histPrime17BinInv
+    have hb := b.isLt
+    omega
+
+/-- Theorem 13b (Zero L2 Atomic Collision Across 256 Distinct CTAs):
+    Because `gcd(17, 256) = 1`, for ANY fixed thread lane `t : Nat` and ANY two
+    distinct CTAs `c1 ≠ c2 : Fin 256`, CTA `c1` and CTA `c2` flush strictly
+    different global bins on thread `t`! -/
+theorem hist_wave3c_prime17_256_ctas_stagger (t : Nat) (c1 c2 : Fin 256) (hne : c1 ≠ c2) :
+    histPrime17Bin c1.val t ≠ histPrime17Bin c2.val t := by
+  intro heq
+  unfold histPrime17Bin at heq
+  have hc1 := c1.isLt
+  have hc2 := c2.isLt
+  have h17 : (c1.val * 17) % 256 = (c2.val * 17) % 256 := by omega
+  have hinv1 : (c1.val * 17 * 241) % 256 = c1.val := by omega
+  have hinv2 : (c2.val * 17 * 241) % 256 = c2.val := by omega
+  have hmul : (c1.val * 17 * 241) % 256 = (c2.val * 17 * 241) % 256 := by
+    rw [Nat.mul_mod, h17, ← Nat.mul_mod]
+  have hval : c1.val = c2.val := by omega
+  exact hne (Fin.ext hval)
+
+/-- Negative Control 13: Replacing prime stride `17` with even stride `16`
+    (`gcd(16, 256) = 16 > 1`) makes distinct CTAs `c1 = 0` and `c2 = 16` collide
+    on EVERY bin `t`! -/
+def brokenHistStride16 (c t : Nat) : Nat :=
+  (t + c * 16) % 256
+
+theorem hist_wave3c_neg_control_even_stride_collides :
+    ∃ (c1 c2 : Fin 256), c1 ≠ c2 ∧ ∀ t : Fin 256,
+      brokenHistStride16 c1.val t.val = brokenHistStride16 c2.val t.val :=
+  ⟨⟨0, by omega⟩, ⟨16, by omega⟩, by decide, fun t => by simp [brokenHistStride16]⟩
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -2007,3 +2334,18 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.matmul_tma_swz128B_involutive
 #print axioms OmegaKernelForgeInvariants.matmul_tma_swz128B_zero_bank_conflicts
 #print axioms OmegaKernelForgeInvariants.matmul_wave3_neg_control_nonbijective_mask_collides
+
+#print axioms OmegaKernelForgeInvariants.matmul_wave3c_kpart_contiguous
+#print axioms OmegaKernelForgeInvariants.matmul_wave3c_kpart_conservation
+#print axioms OmegaKernelForgeInvariants.matmul_wave3c_hybrid_tile_split_bijection
+#print axioms OmegaKernelForgeInvariants.matmul_wave3c_neg_control_offbyone_k_overlap
+
+#print axioms OmegaKernelForgeInvariants.sort_wave3c_onesweep_gbase_exact
+#print axioms OmegaKernelForgeInvariants.sort_wave3c_digit_stability_step
+#print axioms OmegaKernelForgeInvariants.sort_wave3c_4pass_complete
+#print axioms OmegaKernelForgeInvariants.sort_wave3c_permutation_disjoint
+#print axioms OmegaKernelForgeInvariants.sort_wave3c_neg_control_unstable_pass_breaks_order
+
+#print axioms OmegaKernelForgeInvariants.hist_wave3c_prime17_bijective
+#print axioms OmegaKernelForgeInvariants.hist_wave3c_prime17_256_ctas_stagger
+#print axioms OmegaKernelForgeInvariants.hist_wave3c_neg_control_even_stride_collides

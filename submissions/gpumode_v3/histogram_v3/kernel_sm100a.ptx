@@ -428,9 +428,11 @@ L_REDUCE_CTA:
     bar.sync 0;
     setp.ge.u32 %p_hi256, %r_tid, 256;
     @%p_hi256 bra L_EXIT;
-    shl.b32 %r_bbase, %r_tid, 6;
+    mad.lo.u32 %r_ooff, %r_ctaid, 17, %r_tid;
+    and.b32 %r_ooff, %r_ooff, 255;
+    shl.b32 %r_bbase, %r_ooff, 6;
     add.u32 %r_bbase, %r_smem, %r_bbase;
-    and.b32 %r_t3, %r_tid, 3;
+    and.b32 %r_t3, %r_ooff, 3;
     mov.u32 %r_sum, 0;
     xor.b32 %r_col, %r_t3, 0;
     shl.b32 %r_col, %r_col, 4;
@@ -465,7 +467,7 @@ L_REDUCE_CTA:
     add.u32 %r_s0, %r_s0, %r_s2;
     add.u32 %r_sum, %r_sum, %r_s0;
 
-    shl.b32 %r_ooff, %r_tid, 3;
+    shl.b32 %r_ooff, %r_ooff, 3;
     cvt.u64.u32 %rd_t0, %r_ooff;
     add.u64 %rd_optr, %rd_out, %rd_t0;
     setp.eq.u32 %p_one, %r_nctaid, 1;
