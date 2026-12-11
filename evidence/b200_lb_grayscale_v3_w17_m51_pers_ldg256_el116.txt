@@ -1,0 +1,11 @@
+Submitting to leaderboard: grayscale_v3
+GPU: B200
+Mode: leaderboard (m51 Zero-SMEM persistent 592-CTA 3x LDG.E.NA.EF.256 + STG.E.NA.EF/EL.256)
+Note: Captured in TUI mode before --no-tui was enabled; ANSI stripped cleanly below.
+Geomean score (secret) on B200: 0.00066544 s (665.44 us)
+Geomean score (public) on B200: 0.00067557 s (675.57 us)
+Status: succeeded (6/6 passed: test/benchmark/leaderboard public+secret)
+Timestamp UTC: 2026-12-11T13:00:37Z
+
+--- Stripped TUI tail ---
+Submission Results────────────┐││↑Geomeanscore(secret)onB200:0.00066544││▗▖▗▖▗▄▄▄▖▗▄▄▖▗▖▗▖▗│█Geomeanscore(public)onB200:0.00067557││▐▌▗▞▘▐▌▐▌▐▌▐▛▚▖▐▌▐│█││▐▛▚▖▐▛▀▀▘▐▛▀▚▖▐▌▝▜▌▐│█{││▐▌▐▌▐▙▄▄▖▐▌▐▌▐▌▐▌▐│█"done":true,│││█"file_name":"submission.py",││POPCORNCLI││"job":{││││"error":null,││┌───────────────────────││"status":"succeeded"│││╔════════════════════││},│││║▄▄Graphics Process││  "leaderboard": "grayscale_v3",│││║██████  80GB HBM3 M││  "runs": [            ││          │  ║ ▀▀▀▀▀▀  700W TDP   ││    {                                     ││          │  ╚════════════════════││      "end_time": "2026-12-11T13:00:37.258││          │   ┌─────┐┌─────┐┌─────││      "mode": "test",                     ││          │   │:::::││:::::││:::::││      "passed": true,                     ││          │   └─────┘└─────┘└─────││      "runner": "B200",                   ││          │  ┌────────────────────││      "score": null,                      ││          │  │    discord.com/invi││      "secret": true,                     ││          │  │    ═══╧═══╧═══╧═══╧││      "start_time": "2026-12-11T13:00:28.0││          │  └────────────────────││    },                                    ││          └───────────────────────│↓    {                                     │└──────────────────────────────────┘└←██████████████████──────────────────────→┘

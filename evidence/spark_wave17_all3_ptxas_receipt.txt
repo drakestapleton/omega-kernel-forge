@@ -1,0 +1,445 @@
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+=== SPARK WAVE-17 3-TRACK PARITY + PTXAS/NVDISASM AUDIT ===
+DATE_UTC=2026-12-11T13:22:54Z
+HOST=spark-b87b ARCH=aarch64
+OMC_SHA256=6ac2b1e7bd9b37f8800a0199960f9cb8170707d9fc58f51f3f00125a2d070173
+PTXAS_VER=Build cuda_13.0.r13.0/compiler.36424714_0
+
+=== TRACK: histogram_v3 (omega_histogram.om) ===
+=== OMEGA HISTOGRAM_V3 V31 PURE OM-2 SELFTEST ===
+PASS test_1_0pct_random (N=65536, 0% contention, modes 0..48 exact)
+PASS test_2_10pct_evil (N=65536, 10% contention, evil=137, modes 0..48 exact)
+PASS test_3_40pct_evil (N=65536, 40% contention, evil=42, modes 0..48 exact)
+PASS test_4_90pct_evil (N=65536, 90% contention, evil=200, modes 0..48 exact)
+PASS test_5_100pct_evil (N=32768, 100% contention, evil=7, modes 0..48 exact)
+PASS test_6_odd_tails (N=0,1,7,15,16,17,31,32,33,511,513,1023,1025,4099 exact)
+PASS test_7_idempotent (4x back-to-back ping-pong + bell15 + cluster4 + TMA8K + 1L ATOMG + 4-way SHFL exact)
+PASS test_8_neg_control (1-bin +1 fault caught by exact verifier)
+ALL 8 SELFTESTS PASSED | V31 default=m55_c148 (Precomputed-Threshold ATOMG.32 + CCTL.E.PF2 + x86_64 W^X launcher; live Modal #2 10,220.16 ns pub Sub 983354 / 10,240.00 ns sec PB Sub 983356 & 983394)
+PARITY_SM100A=EXACT
+PARITY_SM80=EXACT
+PARITY_SUBMISSION=EXACT
+PTX_SM100A_SHA256=c272d14a86c68d1b39043c2492dafd0682de89bff1c0ee6fda8a7ece3298d4b5
+PTX_SM80_SHA256=debda5043a49c6ef755f441ac59f26e305810665b41f52b3b6262f09afdf4532
+SUB_SHA256=4c88943e2fe42bbfc0008998bf0e9c58e290dacc1aa51555aed29022355fb75d
+--- ptxas -arch=sm_100a -O3 -v ---
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'omega_histogram_m76_r32_1024t_shfl4_cs_pfl2_u32_iadd3_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m76_r32_1024t_shfl4_cs_pfl2_u32_iadd3_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.865 ms
+ptxas info    : Compiling entry function 'omega_histogram_m75_r32_1024t_shfl4_naef_u32_iadd3_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m75_r32_1024t_shfl4_naef_u32_iadd3_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.348 ms
+ptxas info    : Compiling entry function 'omega_histogram_m73_r32_1024t_u32fast_pfl2_thresh_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m73_r32_1024t_u32fast_pfl2_thresh_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.694 ms
+ptxas info    : Compiling entry function 'omega_histogram_m57_r32_1024t_pfall_ilp6_thresh_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m57_r32_1024t_pfall_ilp6_thresh_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.808 ms
+ptxas info    : Compiling entry function 'omega_histogram_m55_r32_1024t_pfl2_thresh_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m55_r32_1024t_pfl2_thresh_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.665 ms
+ptxas info    : Compiling entry function 'omega_histogram_m54_r32_1024t_1l_thresh_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m54_r32_1024t_1l_thresh_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.525 ms
+ptxas info    : Compiling entry function 'omega_histogram_m31_r32_1024t_1l_atom_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m31_r32_1024t_1l_atom_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.417 ms
+CUBIN_SM100A_SHA256=cfcd718ecc77c9b0ee7a0de6ad7e6a56066877b4762ea17809503d127263d762
+SM100A_SUMMARY entries=7 nonzero_spills=0 STL_LDL=0 CALL_REL=0 CONST256=0
+--- ptxas -arch=sm_80 -O3 -v ---
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'omega_histogram_sm80' for 'sm_80'
+ptxas info    : Function properties for omega_histogram_sm80
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 2 barriers, 16384 bytes smem, 392 bytes cmem[0]
+ptxas info    : Compile time = 11.370 ms
+CUBIN_SM80_SHA256=a1f3a64b9ea14f3e8060b8bf447e02c59067331969c8b594b76a4629ad2a3956
+SM80_SUMMARY entries=1 nonzero_spills=0
+
+=== TRACK: grayscale_v3 (omega_grayscale.om) ===
+SELFTEST PASS track=grayscale_v3 mode=tma64_m36_default_plus_14shfl align100a=16B_tma_32B_shfl align80=48%16==0 sizes_verified=8 max_err_bound=1e-6 neg_control=PASS
+PARITY_SM100A=EXACT
+PARITY_SM80=EXACT
+PARITY_SUBMISSION=EXACT
+PTX_SM100A_SHA256=7fb2c6c09a7f057ad32466c91c1b01b244baff6f26ea51830ac1712a6a870e39
+PTX_SM80_SHA256=834f77a55d473816e3271e598560dd4c2689ba309b20c303fd06442d596f2ded
+SUB_SHA256=6897c65dcc5889e15ad189b6f47efe2ae140c31e931d99236af40bc611fb948f
+--- ptxas -arch=sm_100a -O3 -v ---
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'omega_grayscale_scalar' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_scalar
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 18 registers, used 0 barriers
+ptxas info    : Compile time = 2.825 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m53' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m53
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 0 barriers
+ptxas info    : Compile time = 11.081 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m52' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m52
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 30 registers, used 1 barriers, 49280 bytes smem
+ptxas info    : Compile time = 8.871 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m51' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m51
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 56 registers, used 0 barriers
+ptxas info    : Compile time = 5.831 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m50' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m50
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 39 registers, used 1 barriers, 49280 bytes smem
+ptxas info    : Compile time = 6.351 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m49' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m49
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 54 registers, used 1 barriers, 49280 bytes smem
+ptxas info    : Compile time = 5.323 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m48' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m48
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 54 registers, used 1 barriers, 49280 bytes smem
+ptxas info    : Compile time = 5.236 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m47' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m47
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 22 registers, used 1 barriers, 65664 bytes smem
+ptxas info    : Compile time = 3.861 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m46' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m46
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 22 registers, used 1 barriers, 65664 bytes smem
+ptxas info    : Compile time = 4.072 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m45' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m45
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 22 registers, used 1 barriers, 65664 bytes smem
+ptxas info    : Compile time = 4.067 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m44' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m44
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 34 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.415 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m43' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m43
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 35 registers, used 1 barriers, 49280 bytes smem
+ptxas info    : Compile time = 4.039 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m42' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m42
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 54 registers, used 1 barriers, 49280 bytes smem
+ptxas info    : Compile time = 5.185 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m41' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m41
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 22 registers, used 1 barriers, 65664 bytes smem
+ptxas info    : Compile time = 4.042 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m40' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m40
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 54 registers, used 1 barriers, 49280 bytes smem
+ptxas info    : Compile time = 3.432 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m39' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m39
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 30 registers, used 1 barriers, 49280 bytes smem
+ptxas info    : Compile time = 2.849 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m38' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m38
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 30 registers, used 1 barriers, 49280 bytes smem
+ptxas info    : Compile time = 2.857 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m36' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a_m36
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 22 registers, used 1 barriers, 65664 bytes smem
+ptxas info    : Compile time = 3.057 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_grayscale_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 53 registers, used 0 barriers
+ptxas info    : Compile time = 4.890 ms
+CUBIN_SM100A_SHA256=912c26d7a92b6399807f5eb1c51c9a5de09afb4271405d514eef37437d68a5cf
+SM100A_SUMMARY entries=19 nonzero_spills=0 STL_LDL=0 CALL_REL=0 CONST256=0
+--- ptxas -arch=sm_80 -O3 -v ---
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'omega_grayscale_scalar' for 'sm_80'
+ptxas info    : Function properties for omega_grayscale_scalar
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 13 registers, used 0 barriers, 376 bytes cmem[0]
+ptxas info    : Compile time = 1.374 ms
+ptxas info    : Compiling entry function 'omega_grayscale_sm80' for 'sm_80'
+ptxas info    : Function properties for omega_grayscale_sm80
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 22 registers, used 0 barriers, 376 bytes cmem[0]
+ptxas info    : Compile time = 2.817 ms
+CUBIN_SM80_SHA256=034d8bf9134071c9582691cdc40f0e743459af75d2e6ac1bb6743389a52fbdf7
+SM80_SUMMARY entries=2 nonzero_spills=0
+
+=== TRACK: vectorsum_v3 (omega_vectorsum.om) ===
+=== omega_vectorsum --selftest (Pure Seeded OM-2 Wave-4: PDL + red.f32) ===
+  [PASS] Case 1: scaled+offset normal N=32768 (modes 0,1,2,3 + sm80 exact parity)
+  [PASS] Case 2: 17 odd/edge tail lengths N=0..20003 (modes 0,1,2,3 + sm80)
+  [PASS] Case 3: 4x repeated-call idempotency (dirty output, varying grid/mode)
+  [PASS] Case 4: negative control A (1-element corruption detected)
+  [PASS] Case 5: negative control B (pure-f32 precision drift on large offset detected)
+  [INFO] B200 Wave-4: PDL (PREEXIT+ACQBULK) + red.relaxed.gpu.global.add.f32 (0 CCTL.IVALL)
+SELFTEST PASS (all 5 checks verified across PDL modes 0/1/2, baseline 3, and sm80)
+PARITY_SM100A=EXACT
+PARITY_SM80=EXACT
+PARITY_SUBMISSION=EXACT
+PTX_SM100A_SHA256=0430db7869c9fc5992574494295c4030ea96f7595fa4bb762dd11ac319dfb818
+PTX_SM80_SHA256=d9b9ea17014271ebb3af3d82ca089d68a1a0844044982432371eabe36c1ff38c
+SUB_SHA256=fbab5d2fc6fc92d888137f9e6faf43f2dab006527748417f2a9933d9d2e2f0e4
+--- ptxas -arch=sm_100a -O3 -v ---
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'omega_vsum_finalize32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vsum_finalize32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 16 registers, used 0 barriers
+ptxas info    : Compile time = 1.529 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_v4_32k_512t_na_ef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_v4_32k_512t_na_ef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.754 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_v4_32k_512t_w0s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_v4_32k_512t_w0s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 4.740 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_contig_v4_512t_naef_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_contig_v4_512t_naef_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 30 registers, used 1 barriers, 256 bytes smem
+ptxas info    : Compile time = 10.755 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_contig_v8_1024t_naef_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_contig_v8_1024t_naef_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 384 bytes smem
+ptxas info    : Compile time = 11.161 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_v4_128k_512t_na_ef_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_v4_128k_512t_na_ef_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 4.471 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_v4_64k_512t_na_ef_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_v4_64k_512t_na_ef_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.759 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_v4_64k_1024t_na_ef_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_v4_64k_1024t_na_ef_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.272 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pers_v8_1024t_1l_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pers_v8_1024t_1l_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.443 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pers_v4_1024t_1l_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pers_v4_1024t_1l_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.484 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pers_v4_512t_pdl_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pers_v4_512t_pdl_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.304 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pers_v4_512t_1l_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pers_v4_512t_1l_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.540 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pers_v8_512t_1l_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pers_v8_512t_1l_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.449 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_v8_32k_512t_na_ef_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_v8_32k_512t_na_ef_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.292 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_v4_16k_256t_no256b_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_v4_16k_256t_no256b_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.239 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_v4_32k_512t_na_ef_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_v4_32k_512t_na_ef_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.293 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_v4_16k_256t_na_ef_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_v4_16k_256t_na_ef_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.283 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_tma32_3s_512t_1l_eu_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_tma32_3s_512t_1l_eu_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 256 bytes smem
+ptxas info    : Compile time = 7.739 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_v4_16k_256t_na_ef_256b_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_v4_16k_256t_na_ef_256b_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.917 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_v4_32k_512t_na_eu_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_v4_32k_512t_na_eu_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.927 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_v4_32k_512t_na_ef_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_v4_32k_512t_na_ef_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.884 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_v4_16k_256t_f32r_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_v4_16k_256t_f32r_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.294 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_v4_32k_512t_no256b_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_v4_32k_512t_no256b_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.810 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_tma32_3s_512t_1l_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_tma32_3s_512t_1l_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 256 bytes smem
+ptxas info    : Compile time = 7.779 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_v4_64k_1024t_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_v4_64k_1024t_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.884 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_v4_32k_512t_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_v4_32k_512t_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.835 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1l_v4_16k_256t_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1l_v4_16k_256t_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.775 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_1shot_v4_16k_s128_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_1shot_v4_16k_s128_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 3.704 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_tma32_3s_512t_pdl_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_tma32_3s_512t_pdl_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 256 bytes smem
+ptxas info    : Compile time = 7.426 ms
+ptxas info    : Compiling entry function 'omega_vsum_finalize_part_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vsum_finalize_part_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 20 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 2.762 ms
+ptxas info    : Compiling entry function 'omega_vsum_finalize128_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vsum_finalize128_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 19 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 1.375 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_tma32_red64_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_tma32_red64_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 7.841 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_ldg256_red64_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_ldg256_red64_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 26 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 4.057 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_tma32_latewait_pdl_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_tma32_latewait_pdl_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 7.826 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_tma_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_tma_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 8.912 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_cs8_pdl_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_cs8_pdl_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 34 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 4.963 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_tma16_pdl_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_tma16_pdl_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 27 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 5.307 ms
+ptxas info    : Compiling entry function 'omega_vectorsum_tma32_pdl_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_tma32_pdl_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 31 registers, used 1 barriers, 128 bytes smem
+ptxas info    : Compile time = 5.678 ms
+ptxas info    : Compiling entry function 'omega_zero_f32_post_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_zero_f32_post_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 6 registers, used 0 barriers
+ptxas info    : Compile time = 0.396 ms
+ptxas info    : Compiling entry function 'omega_zero_f32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_zero_f32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 6 registers, used 0 barriers
+ptxas info    : Compile time = 0.294 ms
+CUBIN_SM100A_SHA256=60b3774b0d8f2587e1f4443cfd997cf0dccaf33dd177e027a658ea8bfef9d4e4
+SM100A_SUMMARY entries=40 nonzero_spills=0 STL_LDL=0 CALL_REL=0 CONST256=0
+--- ptxas -arch=sm_80 -O3 -v ---
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'omega_vectorsum_sm80' for 'sm_80'
+ptxas info    : Function properties for omega_vectorsum_sm80
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 28 registers, used 1 barriers, 68 bytes smem, 392 bytes cmem[0]
+ptxas info    : Compile time = 18.192 ms
+CUBIN_SM80_SHA256=3fc1b95c53a6a74480052f5baf6542fb8dc09129f08bba98c6aa7284f097292d
+SM80_SUMMARY entries=1 nonzero_spills=0
+
+WAVE17_SPARK_AUDIT=PASS

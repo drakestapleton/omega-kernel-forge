@@ -6,6 +6,8 @@
 
 import ctypes
 import os
+import platform
+import sys
 import torch
 
 try:
@@ -6579,6 +6581,1006 @@ LM51_w0:
 LM51_exit:
     ret;
 }
+
+.visible .entry omega_vectorsum_1l_contig_v8_1024t_naef_sm100a(
+    .param .u64 p_in,
+    .param .u64 p_out,
+    .param .u64 p_scr,
+    .param .u64 p_n
+)
+.maxntid 1024, 1, 1
+.minnctapersm 2
+{
+    .shared .align 8 .f64 LM52_warp[32];
+    .shared .align 4 .u32 LM52_is_last;
+    .reg .pred %p<3>;
+    .reg .b32 %v<8>, %w<8>;
+    .reg .f32 %t<4>, %f_tile, %f_out;
+    .reg .b32 %r_lo, %r_hi, %r_slo, %r_shi;
+    .reg .u32 %r_tid, %r_bid, %r_gdim, %r_lane, %r_warp, %r_tmp, %r_cnt;
+    .reg .u32 %r_one, %r_old, %r_glast, %r_last, %r_zero, %r_idx;
+    .reg .u64 %rd_in, %rd_out, %rd_scr, %rd_n, %rd_ntiles, %rd_gdim, %rd_bid;
+    .reg .u64 %rd_q, %rd_r, %rd_ts, %rd_cnt, %rd_ptr, %rd_off, %rd_addr, %rd_idx, %rd_gstep;
+    .reg .b64 %rd_pol;
+    .reg .f64 %fd_acc, %fd_d0, %fd_sum, %fd_other;
+
+    ld.param.u64 %rd_in, [p_in];
+    ld.param.u64 %rd_n, [p_n];
+    mov.u32 %r_tid, %tid.x;
+    mov.u32 %r_bid, %ctaid.x;
+    mov.u32 %r_gdim, %nctaid.x;
+    mov.f64 %fd_acc, 0d0000000000000000;
+
+    setp.eq.u64 %p0, %rd_n, 0;
+    @%p0 bra LM52_reduce;
+    and.b64 %rd_off, %rd_in, 31;
+    setp.ne.u64 %p0, %rd_off, 0;
+    @%p0 bra LM52_unaligned;
+
+    shr.u64 %rd_ntiles, %rd_n, 13;
+    cvt.u32.u64 %r_tmp, %rd_ntiles;
+    div.u32 %r_idx, %r_tmp, %r_gdim;
+    mul.lo.u32 %r_cnt, %r_idx, %r_gdim;
+    sub.u32 %r_old, %r_tmp, %r_cnt;
+    setp.lt.u32 %p1, %r_bid, %r_old;
+    min.u32 %r_cnt, %r_bid, %r_old;
+    mul.lo.u32 %r_glast, %r_bid, %r_idx;
+    add.u32 %r_glast, %r_glast, %r_cnt;
+    cvt.u64.u32 %rd_ts, %r_glast;
+    add.u32 %r_cnt, %r_idx, 1;
+    selp.u32 %r_cnt, %r_cnt, %r_idx, %p1;
+    setp.eq.u32 %p0, %r_cnt, 0;
+    @%p0 bra LM52_tail;
+
+    shl.b64 %rd_ptr, %rd_ts, 15;
+    add.u64 %rd_ptr, %rd_ptr, %rd_in;
+    cvt.u64.u32 %rd_off, %r_tid;
+    shl.b64 %rd_off, %rd_off, 5;
+    add.u64 %rd_ptr, %rd_ptr, %rd_off;
+    mov.f32 %t0, 0f3f800000;
+    createpolicy.fractional.L2::evict_first.b64 %rd_pol, %t0;
+    setp.lt.u32 %p0, %r_cnt, 2;
+    @%p0 bra LM52_odd;
+
+LM52_loop2:
+    ld.global.L1::no_allocate.L2::cache_hint.v8.b32 {%v0,%v1,%v2,%v3,%v4,%v5,%v6,%v7}, [%rd_ptr], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v8.b32 {%w0,%w1,%w2,%w3,%w4,%w5,%w6,%w7}, [%rd_ptr+32768], %rd_pol;
+    mov.b32 %t0, %v0; mov.b32 %t1, %v4; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %w0; mov.b32 %t3, %w4; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %f_tile, %t0, %t2;
+    mov.b32 %t0, %v1; mov.b32 %t1, %v5; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %w1; mov.b32 %t3, %w5; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %t0, %t0, %t2; add.rn.f32 %f_tile, %f_tile, %t0;
+    mov.b32 %t0, %v2; mov.b32 %t1, %v6; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %w2; mov.b32 %t3, %w6; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %t0, %t0, %t2; add.rn.f32 %f_tile, %f_tile, %t0;
+    mov.b32 %t0, %v3; mov.b32 %t1, %v7; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %w3; mov.b32 %t3, %w7; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %t0, %t0, %t2; add.rn.f32 %f_tile, %f_tile, %t0;
+    cvt.f64.f32 %fd_d0, %f_tile;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
+    add.u64 %rd_ptr, %rd_ptr, 65536;
+    sub.u32 %r_cnt, %r_cnt, 2;
+    setp.ge.u32 %p0, %r_cnt, 2;
+    @%p0 bra LM52_loop2;
+
+LM52_odd:
+    setp.eq.u32 %p0, %r_cnt, 0;
+    @%p0 bra LM52_tail;
+    ld.global.L1::no_allocate.L2::cache_hint.v8.b32 {%v0,%v1,%v2,%v3,%v4,%v5,%v6,%v7}, [%rd_ptr], %rd_pol;
+    mov.b32 %t0, %v0; mov.b32 %t1, %v4; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %v1; mov.b32 %t3, %v5; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %f_tile, %t0, %t2;
+    mov.b32 %t0, %v2; mov.b32 %t1, %v6; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %v3; mov.b32 %t3, %v7; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %t0, %t0, %t2; add.rn.f32 %f_tile, %f_tile, %t0;
+    cvt.f64.f32 %fd_d0, %f_tile;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
+
+LM52_tail:
+    setp.ne.u32 %p0, %r_bid, 0;
+    @%p0 bra LM52_reduce;
+    shl.b64 %rd_idx, %rd_ntiles, 13;
+    cvt.u64.u32 %rd_off, %r_tid;
+    add.u64 %rd_idx, %rd_idx, %rd_off;
+    setp.ge.u64 %p0, %rd_idx, %rd_n;
+    @%p0 bra LM52_reduce;
+LM52_tloop:
+    shl.b64 %rd_addr, %rd_idx, 2;
+    add.u64 %rd_addr, %rd_addr, %rd_in;
+    ld.global.cs.f32 %t0, [%rd_addr];
+    cvt.f64.f32 %fd_d0, %t0;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
+    add.u64 %rd_idx, %rd_idx, 1024;
+    setp.lt.u64 %p0, %rd_idx, %rd_n;
+    @%p0 bra LM52_tloop;
+    bra LM52_reduce;
+
+LM52_unaligned:
+    cvt.u64.u32 %rd_bid, %r_bid;
+    shl.b64 %rd_idx, %rd_bid, 10;
+    cvt.u64.u32 %rd_off, %r_tid;
+    add.u64 %rd_idx, %rd_idx, %rd_off;
+    cvt.u64.u32 %rd_gstep, %r_gdim;
+    shl.b64 %rd_gstep, %rd_gstep, 10;
+    setp.ge.u64 %p0, %rd_idx, %rd_n;
+    @%p0 bra LM52_reduce;
+LM52_uloop:
+    shl.b64 %rd_addr, %rd_idx, 2;
+    add.u64 %rd_addr, %rd_addr, %rd_in;
+    ld.global.cs.f32 %t0, [%rd_addr];
+    cvt.f64.f32 %fd_d0, %t0;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
+    add.u64 %rd_idx, %rd_idx, %rd_gstep;
+    setp.lt.u64 %p0, %rd_idx, %rd_n;
+    @%p0 bra LM52_uloop;
+
+LM52_reduce:
+    mov.f64 %fd_sum, %fd_acc;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    and.b32 %r_lane, %r_tid, 31;
+    shr.u32 %r_warp, %r_tid, 5;
+    setp.ne.u32 %p0, %r_lane, 0;
+    @%p0 bra LM52_after_smem;
+    shl.b32 %r_tmp, %r_warp, 3;
+    mov.u64 %rd_addr, LM52_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    st.shared.f64 [%rd_addr], %fd_sum;
+LM52_after_smem:
+    bar.sync 0;
+    setp.ne.u32 %p0, %r_warp, 0;
+    @%p0 bra LM52_wait_last;
+    shl.b32 %r_tmp, %r_lane, 3;
+    mov.u64 %rd_addr, LM52_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    ld.shared.f64 %fd_sum, [%rd_addr];
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    setp.ne.u32 %p0, %r_tid, 0;
+    @%p0 bra LM52_wait_last;
+    ld.param.u64 %rd_scr, [p_scr];
+    cvt.u64.u32 %rd_off, %r_bid;
+    shl.b64 %rd_off, %rd_off, 3;
+    add.u64 %rd_addr, %rd_scr, %rd_off;
+    st.global.relaxed.gpu.f64 [%rd_addr], %fd_sum;
+    fence.acq_rel.gpu;
+    mov.u32 %r_one, 1;
+    atom.acq_rel.gpu.global.add.u32 %r_old, [%rd_scr + 8192], %r_one;
+    sub.u32 %r_glast, %r_gdim, 1;
+    setp.eq.u32 %p1, %r_old, %r_glast;
+    selp.u32 %r_last, 1, 0, %p1;
+    mov.u32 %r_zero, 0;
+    @%p1 st.global.relaxed.gpu.u32 [%rd_scr + 8192], %r_zero;
+    st.shared.u32 [LM52_is_last], %r_last;
+LM52_wait_last:
+    bar.sync 0;
+    ld.shared.u32 %r_last, [LM52_is_last];
+    setp.eq.u32 %p0, %r_last, 0;
+    @%p0 bra LM52_exit;
+    ld.param.u64 %rd_scr, [p_scr];
+    mov.f64 %fd_sum, 0d0000000000000000;
+    mov.u32 %r_idx, %r_tid;
+    setp.ge.u32 %p0, %r_idx, %r_gdim;
+    @%p0 bra LM52_fwarp;
+LM52_fload:
+    cvt.u64.u32 %rd_off, %r_idx;
+    shl.b64 %rd_off, %rd_off, 3;
+    add.u64 %rd_addr, %rd_scr, %rd_off;
+    ld.global.relaxed.gpu.f64 %fd_d0, [%rd_addr];
+    add.rn.f64 %fd_sum, %fd_sum, %fd_d0;
+    add.u32 %r_idx, %r_idx, 1024;
+    setp.lt.u32 %p0, %r_idx, %r_gdim;
+    @%p0 bra LM52_fload;
+LM52_fwarp:
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    setp.ne.u32 %p0, %r_lane, 0;
+    @%p0 bra LM52_fafter;
+    shl.b32 %r_tmp, %r_warp, 3;
+    mov.u64 %rd_addr, LM52_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    st.shared.f64 [%rd_addr], %fd_sum;
+LM52_fafter:
+    bar.sync 0;
+    setp.ne.u32 %p0, %r_warp, 0;
+    @%p0 bra LM52_exit;
+    shl.b32 %r_tmp, %r_lane, 3;
+    mov.u64 %rd_addr, LM52_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    ld.shared.f64 %fd_sum, [%rd_addr];
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    setp.ne.u32 %p0, %r_tid, 0;
+    @%p0 bra LM52_exit;
+    ld.param.u64 %rd_out, [p_out];
+    cvt.rn.f32.f64 %f_out, %fd_sum;
+    st.global.f32 [%rd_out], %f_out;
+LM52_exit:
+    ret;
+}
+
+.visible .entry omega_vectorsum_1l_contig_v4_512t_naef_sm100a(
+    .param .u64 p_in,
+    .param .u64 p_out,
+    .param .u64 p_scr,
+    .param .u64 p_n
+)
+.maxntid 512, 1, 1
+.minnctapersm 4
+{
+    .shared .align 8 .f64 LM53_warp[16];
+    .shared .align 4 .u32 LM53_is_last;
+    .reg .pred %p<3>;
+    .reg .b32 %v<8>, %w<8>;
+    .reg .f32 %t<4>, %f_tile, %f_out;
+    .reg .b32 %r_lo, %r_hi, %r_slo, %r_shi;
+    .reg .u32 %r_tid, %r_bid, %r_gdim, %r_lane, %r_warp, %r_tmp, %r_cnt;
+    .reg .u32 %r_one, %r_old, %r_glast, %r_last, %r_zero, %r_idx;
+    .reg .u64 %rd_in, %rd_out, %rd_scr, %rd_n, %rd_ntiles, %rd_gdim, %rd_bid;
+    .reg .u64 %rd_q, %rd_r, %rd_ts, %rd_cnt, %rd_ptr, %rd_off, %rd_addr, %rd_idx, %rd_gstep;
+    .reg .b64 %rd_pol;
+    .reg .f64 %fd_acc, %fd_d0, %fd_sum, %fd_other;
+
+    ld.param.u64 %rd_in, [p_in];
+    ld.param.u64 %rd_n, [p_n];
+    mov.u32 %r_tid, %tid.x;
+    mov.u32 %r_bid, %ctaid.x;
+    mov.u32 %r_gdim, %nctaid.x;
+    mov.f64 %fd_acc, 0d0000000000000000;
+
+    setp.eq.u64 %p0, %rd_n, 0;
+    @%p0 bra LM53_reduce;
+    and.b64 %rd_off, %rd_in, 15;
+    setp.ne.u64 %p0, %rd_off, 0;
+    @%p0 bra LM53_unaligned;
+
+    shr.u64 %rd_ntiles, %rd_n, 13;
+    cvt.u32.u64 %r_tmp, %rd_ntiles;
+    div.u32 %r_idx, %r_tmp, %r_gdim;
+    mul.lo.u32 %r_cnt, %r_idx, %r_gdim;
+    sub.u32 %r_old, %r_tmp, %r_cnt;
+    setp.lt.u32 %p1, %r_bid, %r_old;
+    min.u32 %r_cnt, %r_bid, %r_old;
+    mul.lo.u32 %r_glast, %r_bid, %r_idx;
+    add.u32 %r_glast, %r_glast, %r_cnt;
+    cvt.u64.u32 %rd_ts, %r_glast;
+    add.u32 %r_cnt, %r_idx, 1;
+    selp.u32 %r_cnt, %r_cnt, %r_idx, %p1;
+    setp.eq.u32 %p0, %r_cnt, 0;
+    @%p0 bra LM53_tail;
+
+    shl.b64 %rd_ptr, %rd_ts, 15;
+    add.u64 %rd_ptr, %rd_ptr, %rd_in;
+    shr.u32 %r_warp, %r_tid, 5;
+    cvt.u64.u32 %rd_off, %r_warp;
+    shl.b64 %rd_off, %rd_off, 11;
+    add.u64 %rd_ptr, %rd_ptr, %rd_off;
+    and.b32 %r_lane, %r_tid, 31;
+    cvt.u64.u32 %rd_off, %r_lane;
+    shl.b64 %rd_off, %rd_off, 4;
+    add.u64 %rd_ptr, %rd_ptr, %rd_off;
+    mov.f32 %t0, 0f3f800000;
+    createpolicy.fractional.L2::evict_first.b64 %rd_pol, %t0;
+
+LM53_loop:
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%v0,%v1,%v2,%v3}, [%rd_ptr], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%v4,%v5,%v6,%v7}, [%rd_ptr+512], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%w0,%w1,%w2,%w3}, [%rd_ptr+1024], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%w4,%w5,%w6,%w7}, [%rd_ptr+1536], %rd_pol;
+    mov.b32 %t0, %v0; mov.b32 %t1, %v4; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %w0; mov.b32 %t3, %w4; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %f_tile, %t0, %t2;
+    mov.b32 %t0, %v1; mov.b32 %t1, %v5; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %w1; mov.b32 %t3, %w5; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %t0, %t0, %t2; add.rn.f32 %f_tile, %f_tile, %t0;
+    mov.b32 %t0, %v2; mov.b32 %t1, %v6; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %w2; mov.b32 %t3, %w6; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %t0, %t0, %t2; add.rn.f32 %f_tile, %f_tile, %t0;
+    mov.b32 %t0, %v3; mov.b32 %t1, %v7; add.rn.f32 %t0, %t0, %t1;
+    mov.b32 %t2, %w3; mov.b32 %t3, %w7; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %t0, %t0, %t2; add.rn.f32 %f_tile, %f_tile, %t0;
+    cvt.f64.f32 %fd_d0, %f_tile;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
+    add.u64 %rd_ptr, %rd_ptr, 32768;
+    sub.u32 %r_cnt, %r_cnt, 1;
+    setp.ne.u32 %p0, %r_cnt, 0;
+    @%p0 bra LM53_loop;
+
+LM53_tail:
+    setp.ne.u32 %p0, %r_bid, 0;
+    @%p0 bra LM53_reduce;
+    shl.b64 %rd_idx, %rd_ntiles, 13;
+    cvt.u64.u32 %rd_off, %r_tid;
+    add.u64 %rd_idx, %rd_idx, %rd_off;
+    setp.ge.u64 %p0, %rd_idx, %rd_n;
+    @%p0 bra LM53_reduce;
+LM53_tloop:
+    shl.b64 %rd_addr, %rd_idx, 2;
+    add.u64 %rd_addr, %rd_addr, %rd_in;
+    ld.global.cs.f32 %t0, [%rd_addr];
+    cvt.f64.f32 %fd_d0, %t0;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
+    add.u64 %rd_idx, %rd_idx, 512;
+    setp.lt.u64 %p0, %rd_idx, %rd_n;
+    @%p0 bra LM53_tloop;
+    bra LM53_reduce;
+
+LM53_unaligned:
+    cvt.u64.u32 %rd_bid, %r_bid;
+    shl.b64 %rd_idx, %rd_bid, 9;
+    cvt.u64.u32 %rd_off, %r_tid;
+    add.u64 %rd_idx, %rd_idx, %rd_off;
+    cvt.u64.u32 %rd_gstep, %r_gdim;
+    shl.b64 %rd_gstep, %rd_gstep, 9;
+    setp.ge.u64 %p0, %rd_idx, %rd_n;
+    @%p0 bra LM53_reduce;
+LM53_uloop:
+    shl.b64 %rd_addr, %rd_idx, 2;
+    add.u64 %rd_addr, %rd_addr, %rd_in;
+    ld.global.cs.f32 %t0, [%rd_addr];
+    cvt.f64.f32 %fd_d0, %t0;
+    add.rn.f64 %fd_acc, %fd_acc, %fd_d0;
+    add.u64 %rd_idx, %rd_idx, %rd_gstep;
+    setp.lt.u64 %p0, %rd_idx, %rd_n;
+    @%p0 bra LM53_uloop;
+
+LM53_reduce:
+    mov.f64 %fd_sum, %fd_acc;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    and.b32 %r_lane, %r_tid, 31;
+    shr.u32 %r_warp, %r_tid, 5;
+    setp.ne.u32 %p0, %r_lane, 0;
+    @%p0 bra LM53_after_smem;
+    shl.b32 %r_tmp, %r_warp, 3;
+    mov.u64 %rd_addr, LM53_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    st.shared.f64 [%rd_addr], %fd_sum;
+LM53_after_smem:
+    bar.sync 0;
+    setp.ne.u32 %p0, %r_warp, 0;
+    @%p0 bra LM53_wait_last;
+    setp.lt.u32 %p1, %r_lane, 16;
+    mov.f64 %fd_sum, 0d0000000000000000;
+    @!%p1 bra LM53_w0;
+    shl.b32 %r_tmp, %r_lane, 3;
+    mov.u64 %rd_addr, LM53_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    ld.shared.f64 %fd_sum, [%rd_addr];
+LM53_w0:
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    setp.ne.u32 %p0, %r_tid, 0;
+    @%p0 bra LM53_wait_last;
+    ld.param.u64 %rd_scr, [p_scr];
+    cvt.u64.u32 %rd_off, %r_bid;
+    shl.b64 %rd_off, %rd_off, 3;
+    add.u64 %rd_addr, %rd_scr, %rd_off;
+    st.global.relaxed.gpu.f64 [%rd_addr], %fd_sum;
+    fence.acq_rel.gpu;
+    mov.u32 %r_one, 1;
+    atom.acq_rel.gpu.global.add.u32 %r_old, [%rd_scr + 8192], %r_one;
+    sub.u32 %r_glast, %r_gdim, 1;
+    setp.eq.u32 %p1, %r_old, %r_glast;
+    selp.u32 %r_last, 1, 0, %p1;
+    mov.u32 %r_zero, 0;
+    @%p1 st.global.relaxed.gpu.u32 [%rd_scr + 8192], %r_zero;
+    st.shared.u32 [LM53_is_last], %r_last;
+LM53_wait_last:
+    bar.sync 0;
+    ld.shared.u32 %r_last, [LM53_is_last];
+    setp.eq.u32 %p0, %r_last, 0;
+    @%p0 bra LM53_exit;
+    ld.param.u64 %rd_scr, [p_scr];
+    mov.f64 %fd_sum, 0d0000000000000000;
+    mov.u32 %r_idx, %r_tid;
+    setp.ge.u32 %p0, %r_idx, %r_gdim;
+    @%p0 bra LM53_fwarp;
+LM53_fload:
+    cvt.u64.u32 %rd_off, %r_idx;
+    shl.b64 %rd_off, %rd_off, 3;
+    add.u64 %rd_addr, %rd_scr, %rd_off;
+    ld.global.relaxed.gpu.f64 %fd_d0, [%rd_addr];
+    add.rn.f64 %fd_sum, %fd_sum, %fd_d0;
+    add.u32 %r_idx, %r_idx, 512;
+    setp.lt.u32 %p0, %r_idx, %r_gdim;
+    @%p0 bra LM53_fload;
+LM53_fwarp:
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    setp.ne.u32 %p0, %r_lane, 0;
+    @%p0 bra LM53_fafter;
+    shl.b32 %r_tmp, %r_warp, 3;
+    mov.u64 %rd_addr, LM53_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    st.shared.f64 [%rd_addr], %fd_sum;
+LM53_fafter:
+    bar.sync 0;
+    setp.ne.u32 %p0, %r_warp, 0;
+    @%p0 bra LM53_exit;
+    setp.lt.u32 %p1, %r_lane, 16;
+    mov.f64 %fd_sum, 0d0000000000000000;
+    @!%p1 bra LM53_fw0;
+    shl.b32 %r_tmp, %r_lane, 3;
+    mov.u64 %rd_addr, LM53_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    ld.shared.f64 %fd_sum, [%rd_addr];
+LM53_fw0:
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    setp.ne.u32 %p0, %r_tid, 0;
+    @%p0 bra LM53_exit;
+    ld.param.u64 %rd_out, [p_out];
+    cvt.rn.f32.f64 %f_out, %fd_sum;
+    st.global.f32 [%rd_out], %f_out;
+LM53_exit:
+    ret;
+}
+
+.visible .entry omega_vectorsum_1l_v4_32k_512t_w0s32_sm100a(
+    .param .u64 p_in,
+    .param .u64 p_out,
+    .param .u64 p_scr,
+    .param .u64 p_n
+)
+.maxntid 512, 1, 1
+.minnctapersm 4
+{
+    .shared .align 4 .f32 LM54_warp[16];
+    .reg .pred %p<2>;
+    .reg .b32 %v<8>, %w<8>;
+    .reg .f32 %a<4>, %t<4>, %f_sum, %f_oth, %f_out;
+    .reg .b32 %r_lo, %r_hi, %r_slo, %r_shi;
+    .reg .u32 %r_tid, %r_bid, %r_gdim, %r_lane, %r_warp, %r_tmp, %r_s, %r_one, %r_old, %r_last, %r_zero, %r_nsh, %r_gl;
+    .reg .u64 %rd_in, %rd_out, %rd_scr, %rd_sh, %rd_n, %rd_base, %rd_end, %rd_ptr, %rd_off, %rd_addr, %rd_idx;
+    .reg .b64 %rd_pol;
+    .reg .f64 %fd_sum, %fd_other, %fd_zero;
+
+    ld.param.u64 %rd_in, [p_in];
+    ld.param.u64 %rd_n, [p_n];
+    mov.u32 %r_tid, %tid.x;
+    mov.u32 %r_bid, %ctaid.x;
+
+    cvt.u64.u32 %rd_base, %r_bid;
+    shl.b64 %rd_base, %rd_base, 13;
+    add.u64 %rd_end, %rd_base, 8192;
+    setp.gt.u64 %p0, %rd_end, %rd_n;
+    @%p0 bra LM54_tail;
+    and.b64 %rd_off, %rd_in, 15;
+    setp.ne.u64 %p0, %rd_off, 0;
+    @%p0 bra LM54_tail;
+
+    shl.b64 %rd_ptr, %rd_base, 2;
+    add.u64 %rd_ptr, %rd_ptr, %rd_in;
+    shr.u32 %r_warp, %r_tid, 5;
+    cvt.u64.u32 %rd_off, %r_warp;
+    shl.b64 %rd_off, %rd_off, 11;
+    add.u64 %rd_ptr, %rd_ptr, %rd_off;
+    and.b32 %r_lane, %r_tid, 31;
+    cvt.u64.u32 %rd_off, %r_lane;
+    shl.b64 %rd_off, %rd_off, 4;
+    add.u64 %rd_ptr, %rd_ptr, %rd_off;
+
+    mov.f32 %t0, 0f3f800000;
+    createpolicy.fractional.L2::evict_first.b64 %rd_pol, %t0;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%v0,%v1,%v2,%v3}, [%rd_ptr], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%v4,%v5,%v6,%v7}, [%rd_ptr+512], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%w0,%w1,%w2,%w3}, [%rd_ptr+1024], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%w4,%w5,%w6,%w7}, [%rd_ptr+1536], %rd_pol;
+    mov.b32 %t0, %v0; mov.b32 %t1, %v4; add.rn.f32 %a0, %t0, %t1;
+    mov.b32 %t2, %v1; mov.b32 %t3, %v5; add.rn.f32 %a1, %t2, %t3;
+    mov.b32 %t0, %v2; mov.b32 %t1, %v6; add.rn.f32 %a2, %t0, %t1;
+    mov.b32 %t2, %v3; mov.b32 %t3, %v7; add.rn.f32 %a3, %t2, %t3;
+    mov.b32 %t0, %w0; mov.b32 %t1, %w4; add.rn.f32 %t0, %t0, %t1; add.rn.f32 %a0, %a0, %t0;
+    mov.b32 %t2, %w1; mov.b32 %t3, %w5; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %a1, %a1, %t2;
+    mov.b32 %t0, %w2; mov.b32 %t1, %w6; add.rn.f32 %t0, %t0, %t1; add.rn.f32 %a2, %a2, %t0;
+    mov.b32 %t2, %w3; mov.b32 %t3, %w7; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %a3, %a3, %t2;
+    add.rn.f32 %a0, %a0, %a1;
+    add.rn.f32 %a2, %a2, %a3;
+    add.rn.f32 %f_sum, %a0, %a2;
+    bra LM54_wred;
+
+LM54_tail:
+    mov.f32 %f_sum, 0f00000000;
+    min.u64 %rd_end, %rd_end, %rd_n;
+    cvt.u64.u32 %rd_off, %r_tid;
+    add.u64 %rd_idx, %rd_base, %rd_off;
+    setp.ge.u64 %p0, %rd_idx, %rd_end;
+    @%p0 bra LM54_wred;
+LM54_tloop:
+    shl.b64 %rd_addr, %rd_idx, 2;
+    add.u64 %rd_addr, %rd_addr, %rd_in;
+    ld.global.cs.f32 %t0, [%rd_addr];
+    add.rn.f32 %f_sum, %f_sum, %t0;
+    add.u64 %rd_idx, %rd_idx, 512;
+    setp.lt.u64 %p0, %rd_idx, %rd_end;
+    @%p0 bra LM54_tloop;
+
+LM54_wred:
+    shfl.sync.down.b32 %f_oth, %f_sum, 16, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 8, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 4, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 2, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 1, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    mov.u32 %r_tid, %tid.x;
+    and.b32 %r_lane, %r_tid, 31;
+    shr.u32 %r_warp, %r_tid, 5;
+    setp.ne.u32 %p0, %r_lane, 0;
+    @%p0 bra LM54_after_smem;
+    shl.b32 %r_tmp, %r_warp, 2;
+    mov.u64 %rd_addr, LM54_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    st.shared.f32 [%rd_addr], %f_sum;
+LM54_after_smem:
+    bar.sync 0;
+    setp.ne.u32 %p0, %r_warp, 0;
+    @%p0 bra LM54_exit;
+    setp.lt.u32 %p1, %r_lane, 16;
+    mov.f32 %f_sum, 0f00000000;
+    @!%p1 bra LM54_w0;
+    shl.b32 %r_tmp, %r_lane, 2;
+    mov.u64 %rd_addr, LM54_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    ld.shared.f32 %f_sum, [%rd_addr];
+LM54_w0:
+    shfl.sync.down.b32 %f_oth, %f_sum, 8, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 4, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 2, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 1, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    mov.u32 %r_gl, 0;
+    setp.ne.u32 %p0, %r_tid, 0;
+    @%p0 bra LM54_bcast;
+    cvt.f64.f32 %fd_sum, %f_sum;
+    ld.param.u64 %rd_scr, [p_scr];
+    mov.u32 %r_bid, %ctaid.x;
+    mov.u32 %r_gdim, %nctaid.x;
+    and.b32 %r_s, %r_bid, 31;
+    cvt.u64.u32 %rd_off, %r_s;
+    shl.b64 %rd_off, %rd_off, 7;
+    add.u64 %rd_sh, %rd_scr, %rd_off;
+    red.relaxed.gpu.global.add.f64 [%rd_sh], %fd_sum;
+    mov.u32 %r_one, 1;
+    atom.acq_rel.gpu.global.add.u32 %r_old, [%rd_sh + 8], %r_one;
+    sub.u32 %r_tmp, %r_gdim, 1;
+    sub.u32 %r_tmp, %r_tmp, %r_s;
+    shr.u32 %r_last, %r_tmp, 5;
+    setp.ne.u32 %p0, %r_old, %r_last;
+    @%p0 bra LM54_bcast;
+    fence.acq_rel.gpu;
+    atom.acq_rel.gpu.global.add.u32 %r_old, [%rd_scr + 4096], %r_one;
+    min.u32 %r_nsh, %r_gdim, 32;
+    sub.u32 %r_last, %r_nsh, 1;
+    setp.eq.u32 %p1, %r_old, %r_last;
+    selp.u32 %r_gl, 1, 0, %p1;
+LM54_bcast:
+    shfl.sync.idx.b32 %r_gl, %r_gl, 0, 31, 0xffffffff;
+    setp.eq.u32 %p0, %r_gl, 0;
+    @%p0 bra LM54_exit;
+    fence.acq_rel.gpu;
+    ld.param.u64 %rd_scr, [p_scr];
+    mov.u32 %r_gdim, %nctaid.x;
+    mov.f64 %fd_sum, 0d0000000000000000;
+    mov.f64 %fd_zero, 0d0000000000000000;
+    mov.u32 %r_zero, 0;
+    setp.ge.u32 %p0, %r_lane, %r_gdim;
+    @%p0 bra LM54_fshfl;
+    cvt.u64.u32 %rd_off, %r_lane;
+    shl.b64 %rd_off, %rd_off, 7;
+    add.u64 %rd_sh, %rd_scr, %rd_off;
+    ld.global.relaxed.gpu.f64 %fd_sum, [%rd_sh];
+    st.global.relaxed.gpu.f64 [%rd_sh], %fd_zero;
+    st.global.relaxed.gpu.u32 [%rd_sh + 8], %r_zero;
+LM54_fshfl:
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    setp.ne.u32 %p0, %r_tid, 0;
+    @%p0 bra LM54_exit;
+    st.global.relaxed.gpu.u32 [%rd_scr + 4096], %r_zero;
+    ld.param.u64 %rd_out, [p_out];
+    cvt.rn.f32.f64 %f_out, %fd_sum;
+    st.global.f32 [%rd_out], %f_out;
+LM54_exit:
+    ret;
+}
+
+.visible .entry omega_vectorsum_pdl_v4_32k_512t_na_ef_s32_sm100a(
+    .param .u64 p_in,
+    .param .u64 p_shards,
+    .param .u64 p_n
+)
+.maxntid 512, 1, 1
+.minnctapersm 4
+{
+    .shared .align 4 .f32 LM55_warp[16];
+    .reg .pred %p<2>;
+    .reg .b32 %v<8>, %w<8>;
+    .reg .f32 %a<4>, %t<4>, %f_sum, %f_oth;
+    .reg .u32 %r_tid, %r_bid, %r_lane, %r_warp, %r_tmp, %r_s;
+    .reg .u64 %rd_in, %rd_shbase, %rd_sh, %rd_n, %rd_base, %rd_end, %rd_ptr, %rd_off, %rd_addr, %rd_idx;
+    .reg .b64 %rd_pol;
+    .reg .f64 %fd_sum;
+
+    ld.param.u64 %rd_in, [p_in];
+    ld.param.u64 %rd_n, [p_n];
+    mov.u32 %r_tid, %tid.x;
+    mov.u32 %r_bid, %ctaid.x;
+
+    cvt.u64.u32 %rd_base, %r_bid;
+    shl.b64 %rd_base, %rd_base, 13;
+    add.u64 %rd_end, %rd_base, 8192;
+    setp.gt.u64 %p0, %rd_end, %rd_n;
+    @%p0 bra LM55_tail;
+    and.b64 %rd_off, %rd_in, 15;
+    setp.ne.u64 %p0, %rd_off, 0;
+    @%p0 bra LM55_tail;
+
+    shl.b64 %rd_ptr, %rd_base, 2;
+    add.u64 %rd_ptr, %rd_ptr, %rd_in;
+    shr.u32 %r_warp, %r_tid, 5;
+    cvt.u64.u32 %rd_off, %r_warp;
+    shl.b64 %rd_off, %rd_off, 11;
+    add.u64 %rd_ptr, %rd_ptr, %rd_off;
+    and.b32 %r_lane, %r_tid, 31;
+    cvt.u64.u32 %rd_off, %r_lane;
+    shl.b64 %rd_off, %rd_off, 4;
+    add.u64 %rd_ptr, %rd_ptr, %rd_off;
+
+    mov.f32 %t0, 0f3f800000;
+    createpolicy.fractional.L2::evict_first.b64 %rd_pol, %t0;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%v0,%v1,%v2,%v3}, [%rd_ptr], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%v4,%v5,%v6,%v7}, [%rd_ptr+512], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%w0,%w1,%w2,%w3}, [%rd_ptr+1024], %rd_pol;
+    ld.global.L1::no_allocate.L2::cache_hint.v4.b32 {%w4,%w5,%w6,%w7}, [%rd_ptr+1536], %rd_pol;
+    mov.b32 %t0, %v0; mov.b32 %t1, %v4; add.rn.f32 %a0, %t0, %t1;
+    mov.b32 %t2, %v1; mov.b32 %t3, %v5; add.rn.f32 %a1, %t2, %t3;
+    mov.b32 %t0, %v2; mov.b32 %t1, %v6; add.rn.f32 %a2, %t0, %t1;
+    mov.b32 %t2, %v3; mov.b32 %t3, %v7; add.rn.f32 %a3, %t2, %t3;
+    mov.b32 %t0, %w0; mov.b32 %t1, %w4; add.rn.f32 %t0, %t0, %t1; add.rn.f32 %a0, %a0, %t0;
+    mov.b32 %t2, %w1; mov.b32 %t3, %w5; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %a1, %a1, %t2;
+    mov.b32 %t0, %w2; mov.b32 %t1, %w6; add.rn.f32 %t0, %t0, %t1; add.rn.f32 %a2, %a2, %t0;
+    mov.b32 %t2, %w3; mov.b32 %t3, %w7; add.rn.f32 %t2, %t2, %t3; add.rn.f32 %a3, %a3, %t2;
+    add.rn.f32 %a0, %a0, %a1;
+    add.rn.f32 %a2, %a2, %a3;
+    add.rn.f32 %f_sum, %a0, %a2;
+    bra LM55_wred;
+
+LM55_tail:
+    mov.f32 %f_sum, 0f00000000;
+    min.u64 %rd_end, %rd_end, %rd_n;
+    cvt.u64.u32 %rd_off, %r_tid;
+    add.u64 %rd_idx, %rd_base, %rd_off;
+    setp.ge.u64 %p0, %rd_idx, %rd_end;
+    @%p0 bra LM55_wred;
+LM55_tloop:
+    shl.b64 %rd_addr, %rd_idx, 2;
+    add.u64 %rd_addr, %rd_addr, %rd_in;
+    ld.global.cs.f32 %t0, [%rd_addr];
+    add.rn.f32 %f_sum, %f_sum, %t0;
+    add.u64 %rd_idx, %rd_idx, 512;
+    setp.lt.u64 %p0, %rd_idx, %rd_end;
+    @%p0 bra LM55_tloop;
+
+LM55_wred:
+    shfl.sync.down.b32 %f_oth, %f_sum, 16, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 8, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 4, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 2, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 1, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    mov.u32 %r_tid, %tid.x;
+    and.b32 %r_lane, %r_tid, 31;
+    shr.u32 %r_warp, %r_tid, 5;
+    setp.ne.u32 %p0, %r_lane, 0;
+    @%p0 bra LM55_after_smem;
+    shl.b32 %r_tmp, %r_warp, 2;
+    mov.u64 %rd_addr, LM55_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    st.shared.f32 [%rd_addr], %f_sum;
+LM55_after_smem:
+    bar.sync 0;
+    setp.ne.u32 %p0, %r_warp, 0;
+    @%p0 bra LM55_exit;
+    setp.lt.u32 %p1, %r_lane, 16;
+    mov.f32 %f_sum, 0f00000000;
+    @!%p1 bra LM55_w0;
+    shl.b32 %r_tmp, %r_lane, 2;
+    mov.u64 %rd_addr, LM55_warp;
+    cvt.u64.u32 %rd_off, %r_tmp;
+    add.u64 %rd_addr, %rd_addr, %rd_off;
+    ld.shared.f32 %f_sum, [%rd_addr];
+LM55_w0:
+    shfl.sync.down.b32 %f_oth, %f_sum, 8, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 4, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 2, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    shfl.sync.down.b32 %f_oth, %f_sum, 1, 31, 0xffffffff;
+    add.rn.f32 %f_sum, %f_sum, %f_oth;
+    setp.ne.u32 %p0, %r_tid, 0;
+    @%p0 bra LM55_exit;
+    griddepcontrol.launch_dependents;
+    cvt.f64.f32 %fd_sum, %f_sum;
+    ld.param.u64 %rd_shbase, [p_shards];
+    mov.u32 %r_bid, %ctaid.x;
+    and.b32 %r_s, %r_bid, 31;
+    cvt.u64.u32 %rd_off, %r_s;
+    shl.b64 %rd_off, %rd_off, 7;
+    add.u64 %rd_sh, %rd_shbase, %rd_off;
+    red.relaxed.gpu.global.add.f64 [%rd_sh], %fd_sum;
+LM55_exit:
+    ret;
+}
+
+.visible .entry omega_vsum_finalize32_sm100a(
+    .param .u64 p_shards,
+    .param .u64 p_out
+)
+.maxntid 32, 1, 1
+{
+    .reg .pred %p<2>;
+    .reg .b32 %r_lo, %r_hi, %r_slo, %r_shi;
+    .reg .u32 %r_tid;
+    .reg .u64 %rd_sh, %rd_out, %rd_addr, %rd_off;
+    .reg .f64 %fd_sum, %fd_other, %fd_zero;
+    .reg .f32 %f_out;
+
+    ld.param.u64 %rd_sh, [p_shards];
+    ld.param.u64 %rd_out, [p_out];
+    mov.u32 %r_tid, %tid.x;
+    cvt.u64.u32 %rd_off, %r_tid;
+    shl.b64 %rd_off, %rd_off, 7;
+    add.u64 %rd_addr, %rd_sh, %rd_off;
+    mov.f64 %fd_zero, 0d0000000000000000;
+
+    griddepcontrol.wait;
+    ld.global.cg.f64 %fd_sum, [%rd_addr];
+    st.global.cg.f64 [%rd_addr], %fd_zero;
+
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    mov.b64 {%r_lo, %r_hi}, %fd_sum;
+    shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
+    shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
+    mov.b64 %fd_other, {%r_slo, %r_shi};
+    add.rn.f64 %fd_sum, %fd_sum, %fd_other;
+    setp.ne.u32 %p0, %r_tid, 0;
+    @%p0 bra LF32_exit;
+    cvt.rn.f32.f64 %f_out, %fd_sum;
+    st.global.f32 [%rd_out], %f_out;
+LF32_exit:
+    ret;
+}
 '''
 
 _PTX_SM80 = b'''
@@ -6974,12 +7976,24 @@ def _load_libcuda():
         lib.cuLaunchKernelEx.restype = ctypes.c_int
     return lib
 
+_X64_LAUNCHER_HEX = (
+    "4883ec38488977484889575048894f604c8b57204c8b5f104d85d24c0f455f18"
+    "4c895f584983f2014c8957204989ca4889c8480347388a4f4048d3e841bb0100"
+    "00004883f801490f42c34c8b5f284c39d8490f47c34889c64c89d048c1e80549"
+    "89f349c1e30a31d249f7f34c89d048c1e8054829d04889476848c70424010000"
+    "00488b8798000000488944240848c7442410000000004c8d57704c8954241848"
+    "c744242000000000488b074c8b4730488b7f08ba01000000b90100000041b901"
+    "000000ffd04883c438c3"
+)
 _LIBCUDA = None
 _LAUNCH = None
 _LAUNCH_EX = None
 _DEV_STATE = {}
+_KEEPALIVE_WX = {}
 _FAST_ST = None
 _FAST_CALL = None
+_NLAUNCH = None
+_NSTATE = 0
 _F_1L = False
 _F_FUNC = None
 _F_ARGS = None
@@ -6993,6 +8007,29 @@ _F_BDIM = 512
 _F_SMEM = 0
 _INIT_MODE = int(os.environ.get("OMEGA_VSUM_MODE", "41"))
 _INIT_SM_MULT = os.environ.get("OMEGA_VSUM_SM_MULT")
+
+def _build_x64_wx_launcher():
+    if sys.platform != "linux" or platform.machine() != "x86_64":
+        return None, None
+    try:
+        libc = ctypes.CDLL(None)
+        mmap_fn = libc.mmap
+        mmap_fn.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+        mmap_fn.restype = ctypes.c_void_p
+        mprot_fn = libc.mprotect
+        mprot_fn.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+        mprot_fn.restype = ctypes.c_int
+        code = bytes.fromhex(_X64_LAUNCHER_HEX)
+        addr = mmap_fn(None, 4096, 3, 0x22, -1, 0)
+        if not addr or addr == ctypes.c_void_p(-1).value:
+            return None, None
+        ctypes.memmove(addr, code, len(code))
+        if mprot_fn(addr, 4096, 5) != 0:
+            return None, None
+        fn = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64)(addr)
+        return fn, addr
+    except Exception:
+        return None, None
 
 def _make_fast_p2(lk, lkx, fn, aux, args, fin, cfgp, ci, co, cn, tm, ts, maxb, bdim_i):
     c1 = ctypes.c_uint(1)
@@ -7023,7 +8060,7 @@ def _make_fast_p2(lk, lkx, fn, aux, args, fin, cfgp, ci, co, cn, tm, ts, maxb, b
     return _fast
 
 def _init_device(dev_idx: int):
-    global _LIBCUDA, _LAUNCH, _LAUNCH_EX, _FAST_ST, _FAST_CALL
+    global _LIBCUDA, _LAUNCH, _LAUNCH_EX, _FAST_ST, _FAST_CALL, _NLAUNCH, _NSTATE
     global _F_1L, _F_FUNC, _F_ARGS, _F_IN, _F_OUT, _F_N, _F_TS, _F_TM, _F_MAXB, _F_BDIM, _F_SMEM
     if _LIBCUDA is None:
         _LIBCUDA = _load_libcuda()
@@ -7031,7 +8068,7 @@ def _init_device(dev_idx: int):
         _LAUNCH_EX = getattr(_LIBCUDA, "cuLaunchKernelEx", None)
 
     mode = int(os.environ.get("OMEGA_VSUM_MODE", str(_INIT_MODE)))
-    if mode not in (0, 1, 2, 3, 6, 10, 11, 20, 27, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51):
+    if mode not in (0, 1, 2, 3, 6, 10, 11, 20, 27, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55):
         mode = 41
     sm_env = os.environ.get("OMEGA_VSUM_SM_MULT", _INIT_SM_MULT)
 
@@ -7245,6 +8282,40 @@ def _init_device(dev_idx: int):
                     fin_block = 128
                     uncapped_grid = True
                     pdl_kind = 2
+                elif mode == 52:
+                    fn_name = b"omega_vectorsum_1l_contig_v8_1024t_naef_sm100a"
+                    tile_shift = 13
+                    tile_mask = 8191
+                    sm_mult = int(sm_env) if sm_env else 2
+                    if sm_mult < 1:
+                        sm_mult = 2
+                    block_dim = 1024
+                    pdl_kind = 4
+                elif mode == 53:
+                    fn_name = b"omega_vectorsum_1l_contig_v4_512t_naef_sm100a"
+                    tile_shift = 13
+                    tile_mask = 8191
+                    sm_mult = int(sm_env) if sm_env else 4
+                    if sm_mult < 1:
+                        sm_mult = 4
+                    block_dim = 512
+                    pdl_kind = 4
+                elif mode == 54:
+                    fn_name = b"omega_vectorsum_1l_v4_32k_512t_w0s32_sm100a"
+                    tile_shift = 13
+                    tile_mask = 8191
+                    block_dim = 512
+                    uncapped_grid = True
+                    pdl_kind = 4
+                elif mode == 55:
+                    fn_name = b"omega_vectorsum_pdl_v4_32k_512t_na_ef_s32_sm100a"
+                    aux_name = b"omega_vsum_finalize32_sm100a"
+                    tile_shift = 13
+                    tile_mask = 8191
+                    block_dim = 512
+                    fin_block = 32
+                    uncapped_grid = True
+                    pdl_kind = 2
                 elif mode == 20:
                     fn_name = b"omega_vectorsum_tma32_3s_512t_pdl_sm100a"
                     smem_bytes = 98304
@@ -7355,7 +8426,7 @@ def _init_device(dev_idx: int):
             if rc2 != 0:
                 raise RuntimeError(f"cuModuleGetFunction(sm_80) failed: {rc2}")
 
-        max_blocks = 0 if uncapped_grid else min(2048, max(1, sms * sm_mult))
+        max_blocks = 0 if uncapped_grid else min(1024 if mode in (52, 53) else 2048, max(1, sms * sm_mult))
         partials = None
         ticket = None
         if pdl_kind == 0:
@@ -7367,7 +8438,7 @@ def _init_device(dev_idx: int):
             partials = torch.zeros(128 * 16, dtype=torch.float64, device=dev)
             torch.cuda.synchronize(dev_idx)
         elif pdl_kind == 4:
-            p_len = 16 if mode in (33, 39, 44, 45, 47, 48) else 129 * 16
+            p_len = 2 * 2048 if mode in (52, 53, 54) else (16 if mode in (33, 39, 44, 45, 47, 48) else 129 * 16)
             partials = torch.zeros(p_len, dtype=torch.float64, device=dev)
             torch.cuda.synchronize(dev_idx)
 
@@ -7449,6 +8520,34 @@ def _init_device(dev_idx: int):
             _F_BDIM = block_dim
             _F_SMEM = smem_bytes
             _F_1L = True
+            if loaded and mode in (52, 53, 54) and smem_bytes == 0:
+                nlaunch, maddr = _build_x64_wx_launcher()
+                if nlaunch is not None:
+                    scr0 = partials.data_ptr()
+                    scr1 = scr0 + 16384
+                    nstate = (ctypes.c_uint64 * 20)()
+                    sb = ctypes.addressof(nstate)
+                    nstate[0] = ctypes.cast(_LAUNCH, ctypes.c_void_p).value
+                    nstate[1] = func.value
+                    nstate[2] = scr0
+                    nstate[3] = scr1
+                    nstate[4] = 0
+                    nstate[5] = max_blocks if max_blocks > 0 else 2147483647
+                    nstate[6] = block_dim
+                    nstate[7] = tile_mask
+                    nstate[8] = tile_shift
+                    nstate[14] = sb + 72
+                    nstate[15] = sb + 80
+                    nstate[16] = sb + 88
+                    nstate[17] = sb + 96
+                    nstate[18] = sb + 104
+                    nstate[19] = 0
+                    warm = torch.zeros(1, dtype=torch.float32, device=dev)
+                    if nlaunch(sb, warm.data_ptr(), warm.data_ptr(), 0) == 0:
+                        torch.cuda.synchronize(dev_idx)
+                        _NLAUNCH = nlaunch
+                        _NSTATE = sb
+                        _KEEPALIVE_WX[dev_idx] = (nstate, nlaunch, maddr, warm)
         else:
             _FAST_CALL = None
             _F_1L = False
@@ -7457,6 +8556,9 @@ def _init_device(dev_idx: int):
 
 def custom_kernel(data: input_t) -> output_t:
     inp, out_tensor = data
+    if _NLAUNCH is not None and inp.is_contiguous() and inp.get_device() == 0:
+        if _NLAUNCH(_NSTATE, inp.data_ptr(), out_tensor.data_ptr(), inp.numel()) == 0:
+            return out_tensor.view(())
     fn = _FAST_CALL
     if fn is not None and inp.is_contiguous() and inp.get_device() == 0:
         return fn(inp, out_tensor)

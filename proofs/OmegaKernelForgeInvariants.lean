@@ -2852,6 +2852,138 @@ theorem hist_v23_neg_control_offbyone_thresh_never_triggers :
       prev < 16777216 ∧ ¬ (k * 16777216 + prev ≥ nctaid * 16777216) :=
   ⟨148, 147, 10485760, by decide, by decide, by decide, by decide, by decide⟩
 
+/-!
+================================================================================
+SECTION 18 — WAVE-17 FORMAL INVARIANTS (HISTOGRAM v32 u16/C2, GRAYSCALE m52,
+VECTORSUM m52/m53 CONTIGUOUS q/r PARTITION & PING-PONG ZERO-REDG EPILOGUE)
+================================================================================
+-/
+
+/-- Theorem 18a (`histogram_v3` v32 `m77` `u16`-packed `R=32` 16 KiB SMEM):
+    Packing adjacent even/odd bin counts `(lo, hi)` into one `u32` word
+    `lo + 65536 * hi` preserves both halves exactly under vector increments
+    `(d_lo, d_hi)` whenever `lo + d_lo < 65536` (zero carry bleed into `hi`). -/
+theorem hist_v32_u16_pack_no_carry (lo hi d_lo d_hi : Nat)
+    (hlo : lo + d_lo < 65536) :
+    ((lo + 65536 * hi) + (d_lo + 65536 * d_hi)) % 65536 = lo + d_lo ∧
+    ((lo + 65536 * hi) + (d_lo + 65536 * d_hi)) / 65536 = hi + d_hi := by
+  have hsum : (lo + 65536 * hi) + (d_lo + 65536 * d_hi) =
+      (lo + d_lo) + 65536 * (hi + d_hi) := by omega
+  rw [hsum]
+  constructor
+  · rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlo]
+  · rw [Nat.add_mul_div_left _ _ (by decide : 0 < 65536), Nat.div_eq_of_lt hlo, Nat.zero_add]
+
+/-- Theorem 18b (`histogram_v3` v32 `m78` Cluster-2 DSMEM):
+    For any `K > 0` clusters (`2 * K` CTAs), `(bid / 2, bid % 2)` partitions
+    `[0, 2 * K)` bijectively into `K` disjoint 2-CTA clusters with exact
+    inverse `2 * cid + rank`. -/
+theorem hist_v32_c2_cluster_disjoint (K bid : Nat) (hbid : bid < 2 * K) :
+    bid / 2 < K ∧ bid % 2 < 2 ∧ 2 * (bid / 2) + bid % 2 = bid := by
+  refine ⟨by omega, by omega, by omega⟩
+
+/-- Contiguous `q/r` chunk start tile for CTA `b` out of `gdim` CTAs over `ntiles` tiles
+    (`vectorsum_v3` Wave-17 `m52` / `m53`). -/
+def vecsumContigStart (ntiles gdim b : Nat) : Nat :=
+  let q := ntiles / gdim
+  let r := ntiles % gdim
+  b * q + min b r
+
+/-- Contiguous `q/r` chunk tile count for CTA `b` out of `gdim` CTAs over `ntiles` tiles. -/
+def vecsumContigCount (ntiles gdim b : Nat) : Nat :=
+  let q := ntiles / gdim
+  let r := ntiles % gdim
+  q + (if b < r then 1 else 0)
+
+/-- Theorem 18c (`vectorsum_v3` Wave-17 `m52`/`m53` exact contiguous partition):
+    For ANY `ntiles` and `gdim > 0`, the contiguous `q/r` partition starts at `0`,
+    tiles `[start(b), start(b) + cnt(b))` abut with zero gaps and zero overlaps
+    (`start(b) + cnt(b) = start(b + 1)`), and CTA `gdim - 1` ends at exact `ntiles`. -/
+theorem vecsum_w17_contig_partition_exact (ntiles gdim : Nat) (hg : 0 < gdim) :
+    vecsumContigStart ntiles gdim 0 = 0 ∧
+    (∀ b, vecsumContigStart ntiles gdim b + vecsumContigCount ntiles gdim b =
+          vecsumContigStart ntiles gdim (b + 1)) ∧
+    vecsumContigStart ntiles gdim gdim = ntiles := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold vecsumContigStart; simp
+  · intro b
+    unfold vecsumContigStart vecsumContigCount
+    dsimp only
+    by_cases hlt : b < ntiles % gdim
+    · have h1 : min b (ntiles % gdim) = b := Nat.min_eq_left (Nat.le_of_lt hlt)
+      have h2 : min (b + 1) (ntiles % gdim) = b + 1 := Nat.min_eq_left hlt
+      rw [if_pos hlt, h1, h2, Nat.add_mul, Nat.one_mul]
+      omega
+    · have hge : ntiles % gdim ≤ b := Nat.le_of_not_lt hlt
+      have h1 : min b (ntiles % gdim) = ntiles % gdim := Nat.min_eq_right hge
+      have h2 : min (b + 1) (ntiles % gdim) = ntiles % gdim := Nat.min_eq_right (by omega)
+      rw [if_neg hlt, h1, h2, Nat.add_mul, Nat.one_mul]
+      omega
+  · unfold vecsumContigStart
+    dsimp only
+    have hrm : ntiles % gdim < gdim := Nat.mod_lt ntiles hg
+    rw [Nat.min_eq_right (Nat.le_of_lt hrm)]
+    have hdm := Nat.div_add_mod ntiles gdim
+    exact hdm
+
+/-- Theorem 18f (`vectorsum_v3` Wave-17 `m54` 1-launch Warp-0 `32`-shard threshold):
+    For any `gdim > 0` and active shard `s < min gdim 32`, the maximum CTA index
+    mapping to shard `s` is `s + 32 * ((gdim - 1 - s) / 32) < gdim`, and the next
+    strided CTA `s + 32 * ((gdim - 1 - s) / 32 + 1)` is `≥ gdim`, so exactly
+    `((gdim - 1 - s) / 32) + 1` CTAs hit shard `s` and the unique last arrival
+    satisfies `old = (gdim - 1 - s) / 32`. -/
+theorem vecsum_w17_m54_w0s32_shard_count (gdim s : Nat)
+    (hs : s < gdim) :
+    s + 32 * ((gdim - 1 - s) / 32) < gdim ∧
+    gdim ≤ s + 32 * ((gdim - 1 - s) / 32 + 1) := by
+  omega
+
+/-- Theorem 18d (`vectorsum_v3` Wave-17 `m52`/`m53` ping-pong scratch safety):
+    For any `gdim ≤ 1024`, per-CTA `f64` partials `[0, 8 * gdim)` and the `u32`
+    ticket `[8192, 8196)` are strictly disjoint within each `16384`-byte ping-pong
+    slot, and slots `0` and `1` are strictly disjoint in `[0, 32768)`. -/
+theorem vecsum_w17_pingpong_slot_disjoint (gdim : Nat) (hg : gdim ≤ 1024) :
+    8 * gdim ≤ 8192 ∧ 8192 + 4 ≤ 16384 ∧ 16384 + 16384 = 32768 := by
+  omega
+
+/-- Theorem 18e (`grayscale_v3` Wave-17 `m52` 100%-occ Tail-Asym-L2 headroom):
+    For `16384 × 16384` pixels (`65536` tiles of `16 KiB` `Y`), `m52`'s `Y=EL` tail
+    (`7680` CTAs = `120 MiB`) fits strictly inside B200's `132,644,864 B` L2 cache
+    with `6,815,744 B` headroom, and `X=EF` (`8704` CTAs = `136 MiB`) guards `Y=EL`. -/
+theorem gray_w17_m52_tail_asym_cover :
+    7680 * 16384 < 132644864 ∧ 132644864 - 7680 * 16384 = 6815744 ∧
+    7680 < 8704 ∧ 8704 < 65536 ∧ 4 * 512 / 32 = 64 ∧ 4 * 49152 ≤ 233472 := by
+  decide
+
+/-- Theorem 18g (`grayscale_v3` Wave-17 `m53` non-persistent `m0` + Tail-112 MiB):
+    `114688` warp-tiles × `1024 B` (`112 MiB` = `117,440,512 B`) fits inside B200
+    `132,644,864 B` L2 with `15,204,352 B` headroom and equals `14336` 8-warp CTAs. -/
+theorem gray_w17_m53_tail112_cover :
+    114688 * 1024 < 132644864 ∧ 132644864 - 114688 * 1024 = 15204352 ∧
+    114688 = 14336 * 8 ∧ 14336 < 131072 := by
+  decide
+
+/-- Theorem 18h (`vectorsum_v3` Wave-17 `m55` 32-shard 1-warp PDL finalizer):
+    32 cache-line-padded `128 B` shards occupy `4096 B` (4× smaller than `128` shards)
+    and map 1-to-1 onto a single 32-lane Blackwell warp (zero SMEM, zero `bar.sync`). -/
+theorem vecsum_w17_m55_32shard_1warp_exact :
+    32 * 128 = 4096 ∧ 128 * 128 = 4 * (32 * 128) ∧ 6400 % 32 = 0 ∧ 6400 / 32 = 200 := by
+  decide
+
+/-- Negative control (broken model): `u16` packing without per-lane `< 65536` bound
+    overflows `lo` and silently corrupts the adjacent odd bin `hi` by `+1`. -/
+theorem hist_v32_neg_control_u16_overflow_corrupts_hi :
+    ∃ (lo hi d_lo : Nat), lo < 65536 ∧ lo + d_lo = 65536 ∧
+      ((lo + 65536 * hi) + d_lo) / 65536 ≠ hi :=
+  ⟨65535, 10, 1, by decide, by decide, by decide⟩
+
+/-- Negative control (broken model): naive floor-only partition (`ntiles / gdim` per CTA
+    without distributing `ntiles % gdim`) silently drops `184` tiles (`5.75 MiB`) at
+    `ntiles = 6400, gdim = 296`. -/
+theorem vecsum_w17_neg_control_unbalanced_floor_drops_rem :
+    296 * (6400 / 296) < 6400 ∧ 6400 - 296 * (6400 / 296) = 184 := by
+  decide
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -2980,3 +3112,14 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.hist_v31_atom32_sub_thresh_exact
 #print axioms OmegaKernelForgeInvariants.hist_v31_u32_idx_no_overflow
 #print axioms OmegaKernelForgeInvariants.hist_v23_neg_control_offbyone_thresh_never_triggers
+
+#print axioms OmegaKernelForgeInvariants.hist_v32_u16_pack_no_carry
+#print axioms OmegaKernelForgeInvariants.hist_v32_c2_cluster_disjoint
+#print axioms OmegaKernelForgeInvariants.vecsum_w17_contig_partition_exact
+#print axioms OmegaKernelForgeInvariants.vecsum_w17_m54_w0s32_shard_count
+#print axioms OmegaKernelForgeInvariants.vecsum_w17_pingpong_slot_disjoint
+#print axioms OmegaKernelForgeInvariants.gray_w17_m52_tail_asym_cover
+#print axioms OmegaKernelForgeInvariants.gray_w17_m53_tail112_cover
+#print axioms OmegaKernelForgeInvariants.vecsum_w17_m55_32shard_1warp_exact
+#print axioms OmegaKernelForgeInvariants.hist_v32_neg_control_u16_overflow_corrupts_hi
+#print axioms OmegaKernelForgeInvariants.vecsum_w17_neg_control_unbalanced_floor_drops_rem

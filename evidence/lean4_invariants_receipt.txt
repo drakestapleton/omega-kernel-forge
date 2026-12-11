@@ -1,11 +1,8 @@
-=== LEAN 4 FORMAL INVARIANTS VERIFICATION RECEIPT ===
-Date UTC: 2026-12-11T12:36:06Z
-Lean version: Lean (version 4.32.2, arm64-apple-darwin24.6.0, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)
-File: proofs/OmegaKernelForgeInvariants.lean
-Command: lean -DwarningAsError=true proofs/OmegaKernelForgeInvariants.lean
-Sorry count: 0
-native_decide count: 0
---- AXIOM AUDIT OUTPUT ---
+# Lean 4 Formal Invariant Verification Receipt (Wave-17)
+# Command: lean -DwarningAsError=true proofs/OmegaKernelForgeInvariants.lean
+# Lean version: Lean (version 4.32.2, arm64-apple-darwin24.6.0, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)
+# Timestamp UTC: 2026-12-11T13:18:30Z
+
 'OmegaKernelForgeInvariants.sort_encode_decode_left' depends on axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.sort_encode_decode_right' depends on axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.sort_encode_preserves_order' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -135,5 +132,15 @@ native_decide count: 0
 'OmegaKernelForgeInvariants.hist_v31_atom32_sub_thresh_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.hist_v31_u32_idx_no_overflow' depends on axioms: [propext, Quot.sound]
 'OmegaKernelForgeInvariants.hist_v23_neg_control_offbyone_thresh_never_triggers' does not depend on any axioms
-EXIT=0
-Audited declarations: 102
+'OmegaKernelForgeInvariants.hist_v32_u16_pack_no_carry' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.hist_v32_c2_cluster_disjoint' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.vecsum_w17_contig_partition_exact' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.vecsum_w17_m54_w0s32_shard_count' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.vecsum_w17_pingpong_slot_disjoint' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'OmegaKernelForgeInvariants.gray_w17_m52_tail_asym_cover' does not depend on any axioms
+'OmegaKernelForgeInvariants.gray_w17_m53_tail112_cover' does not depend on any axioms
+'OmegaKernelForgeInvariants.vecsum_w17_m55_32shard_1warp_exact' does not depend on any axioms
+'OmegaKernelForgeInvariants.hist_v32_neg_control_u16_overflow_corrupts_hi' does not depend on any axioms
+'OmegaKernelForgeInvariants.vecsum_w17_neg_control_unbalanced_floor_drops_rem' does not depend on any axioms
