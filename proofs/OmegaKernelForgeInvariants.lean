@@ -3441,6 +3441,211 @@ theorem vsum_w19_neg_control_unpadded_s32_shares_line :
     (0 * 8) / 128 = (15 * 8) / 128 := by
   decide
 
+/-!
+================================================================================
+SECTION 22: WAVE-20 CAUSAL B200 BOTTLENECK ELIMINATION INVARIANTS
+================================================================================
+-/
+
+/-- Helper: exact CTA count assigned to shard `s` under cyclic `bid % S` mapping for `grid` CTAs. -/
+def hierShardCount (grid S s : Nat) : Nat :=
+  if s < grid then (grid - 1 - s) / S + 1 else 0
+
+/-- Helper: sum of `hierShardCount grid S s` over `s ∈ [0, k)`. -/
+def hierShardSum (grid S : Nat) : Nat → Nat
+  | 0 => 0
+  | k + 1 => hierShardSum grid S k + hierShardCount grid S k
+
+private theorem hierShardCount_succ (grid S s : Nat) (hS : 0 < S) (hsS : s < S) :
+    hierShardCount (grid + 1) S s =
+      hierShardCount grid S s + (if grid % S = s then 1 else 0) := by
+  unfold hierShardCount
+  by_cases hlt : s < grid
+  · have hlt' : s < grid + 1 := by omega
+    simp only [hlt, hlt', ↓reduceIte]
+    have hsub : grid + 1 - 1 - s = grid - s := by omega
+    rw [hsub]
+    have hdivmod : S * (grid / S) + grid % S = grid := Nat.div_add_mod grid S
+    have hrm : grid % S < S := Nat.mod_lt grid hS
+    by_cases hmod : grid % S = s
+    · simp only [hmod, ↓reduceIte]
+      have hqpos : 1 ≤ grid / S := by
+        cases hq : grid / S with
+        | zero => simp [hq] at hdivmod; omega
+        | succ _ => omega
+      have h1 : grid - s = S * (grid / S) + 0 := by omega
+      have h2 : grid - 1 - s = S * (grid / S - 1) + (S - 1) := by
+        have : S * (grid / S) = S * (grid / S - 1) + S := by
+          conv => lhs; rw [show grid / S = (grid / S - 1) + 1 by omega]
+          rw [Nat.mul_succ]
+        omega
+      have hd1 : (grid - s) / S = grid / S := by
+        rw [h1, Nat.mul_add_div hS, Nat.div_eq_of_lt hS]; omega
+      have hlt_r : S - 1 < S := by omega
+      have hd2 : (grid - 1 - s) / S = grid / S - 1 := by
+        rw [h2, Nat.mul_add_div hS, Nat.div_eq_of_lt hlt_r]; omega
+      omega
+    · simp only [hmod, ↓reduceIte]
+      by_cases hsr : s < grid % S
+      · have h1 : grid - s = S * (grid / S) + (grid % S - s) := by omega
+        have h2 : grid - 1 - s = S * (grid / S) + (grid % S - s - 1) := by omega
+        have hlt1 : grid % S - s < S := by omega
+        have hlt2 : grid % S - s - 1 < S := by omega
+        have hd1 : (grid - s) / S = grid / S := by
+          rw [h1, Nat.mul_add_div hS, Nat.div_eq_of_lt hlt1]; omega
+        have hd2 : (grid - 1 - s) / S = grid / S := by
+          rw [h2, Nat.mul_add_div hS, Nat.div_eq_of_lt hlt2]; omega
+        omega
+      · have hqpos : 1 ≤ grid / S := by
+          cases hq : grid / S with
+          | zero => simp [hq] at hdivmod; omega
+          | succ _ => omega
+        have hmul : S * (grid / S) = S * (grid / S - 1) + S := by
+          conv => lhs; rw [show grid / S = (grid / S - 1) + 1 by omega]
+          rw [Nat.mul_succ]
+        have h1 : grid - s = S * (grid / S - 1) + (S + grid % S - s) := by omega
+        have h2 : grid - 1 - s = S * (grid / S - 1) + (S + grid % S - s - 1) := by omega
+        have hlt1 : S + grid % S - s < S := by omega
+        have hlt2 : S + grid % S - s - 1 < S := by omega
+        have hd1 : (grid - s) / S = grid / S - 1 := by
+          rw [h1, Nat.mul_add_div hS, Nat.div_eq_of_lt hlt1]; omega
+        have hd2 : (grid - 1 - s) / S = grid / S - 1 := by
+          rw [h2, Nat.mul_add_div hS, Nat.div_eq_of_lt hlt2]; omega
+        omega
+  · by_cases heq : s = grid
+    · subst heq
+      have hlt' : s < s + 1 := by omega
+      have hms : s % S = s := Nat.mod_eq_of_lt hsS
+      simp [Nat.lt_irrefl, hlt', hms]
+    · have hlt' : ¬ (s < grid + 1) := by omega
+      have hne : grid % S ≠ s := by
+        have := Nat.mod_le grid S
+        omega
+      simp [hlt, hlt', hne]
+
+private theorem hierShardSum_succ (grid S k : Nat) (hS : 0 < S) (hk : k ≤ S) :
+    hierShardSum (grid + 1) S k =
+      hierShardSum grid S k + (if grid % S < k then 1 else 0) := by
+  induction k with
+  | zero =>
+    simp [hierShardSum]
+  | succ m ih =>
+    have hm : m ≤ S := by omega
+    have hm_lt : m < S := by omega
+    simp only [hierShardSum]
+    rw [ih hm, hierShardCount_succ grid S m hS hm_lt]
+    by_cases h1 : grid % S < m
+    · have h2 : grid % S < m + 1 := by omega
+      have h3 : grid % S ≠ m := by omega
+      simp [h1, h2, h3]
+      omega
+    · by_cases h3 : grid % S = m
+      · have h2 : grid % S < m + 1 := by omega
+        rw [if_neg h1, if_pos h2, if_pos h3]
+        omega
+      · have h2 : ¬ (grid % S < m + 1) := by omega
+        simp [h1, h2, h3]
+
+/-- Theorem 22a (`vectorsum_v3` `m106`–`m111` 2-level hierarchical `32`/`64`-shard completion exactness):
+    For any `S > 0` (`S ∈ {32, 64}`) and any `grid ≥ 1`, the cyclic shard ticket counts
+    `exp_s = ((grid - 1 - s) / S) + 1` (for `s < min(grid, S)`) sum identically to `grid`,
+    and the active shard count `min(grid, S)` satisfies `1 ≤ min(grid, S) ≤ S`. -/
+theorem vsum_w20_hier_shard_exact (grid S : Nat) (hS : 0 < S) (hg : 0 < grid) :
+    hierShardSum grid S S = grid ∧ 1 ≤ min grid S ∧ min grid S ≤ S := by
+  refine ⟨?_, by omega, by omega⟩
+  induction grid with
+  | zero => omega
+  | succ g ih =>
+    rw [hierShardSum_succ g S S hS (Nat.le_refl S)]
+    have hmod : g % S < S := Nat.mod_lt g hS
+    simp only [hmod, ↓reduceIte]
+    cases g with
+    | zero =>
+      have hz : ∀ k, hierShardSum 0 S k = 0 := by
+        intro k
+        induction k with
+        | zero => rfl
+        | succ k ihk => simp [hierShardSum, hierShardCount, ihk]
+      rw [hz S]
+    | succ g' =>
+      have := ih (by omega)
+      omega
+
+/-- Theorem 22b (`histogram_v3` `m102`–`m105` `R=16` `16 KiB` `u32` `SHF+LOP3` address bijection):
+    Proves that for every `bin < 256` and `lane < 16`, the `R=16` `SHF+LOP3` byte offset
+    `((bin <<< 6) ||| (lane <<< 2))` equals `bin * 64 + lane * 4 < 16384` (exact `16 KiB` fit),
+    is 4-byte aligned, and uniquely recovers `(bin, lane)`. -/
+theorem hist_w20_r16_lop3_bijective (bin lane : Nat) (hb : bin < 256) (hl : lane < 16) :
+    let off := ((bin <<< 6) ||| (lane <<< 2))
+    off = bin * 64 + lane * 4 ∧ off < 16384 ∧ off % 4 = 0 ∧
+    off / 64 = bin ∧ (off % 64) / 4 = lane := by
+  dsimp
+  have hshift_b : bin <<< 6 = bin * 64 := by
+    rw [Nat.shiftLeft_eq]
+  have hshift_l : lane <<< 2 = lane * 4 := by
+    rw [Nat.shiftLeft_eq]
+  have hor : (bin * 64) ||| (lane * 4) = bin * 64 + lane * 4 := by
+    have hdisj : (bin * 64) &&& (lane * 4) = 0 := by
+      apply Nat.eq_of_testBit_eq
+      intro i
+      rw [Nat.testBit_and, Nat.zero_testBit]
+      by_cases hi : i < 6
+      · have hlo : (bin * 64).testBit i = false := by
+          rw [← hshift_b, Nat.testBit_shiftLeft]
+          simp [Nat.not_le.mpr hi]
+        simp [hlo]
+      · have hhi : (lane * 4).testBit i = false := by
+          apply Nat.testBit_lt_two_pow
+          have h26 : 2 ^ 6 ≤ 2 ^ i := Nat.pow_le_pow_right (by decide) (Nat.le_of_not_lt hi)
+          omega
+        simp [hhi]
+    have hbv_disj : (BitVec.ofNat 32 (bin * 64) &&& BitVec.ofNat 32 (lane * 4)) = 0#32 := by
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_and, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+      have hb1 : bin * 64 % 2 ^ 32 = bin * 64 := Nat.mod_eq_of_lt (by omega)
+      have hl1 : lane * 4 % 2 ^ 32 = lane * 4 := Nat.mod_eq_of_lt (by omega)
+      rw [hb1, hl1]
+      exact hdisj
+    have hbv := BitVec.add_eq_or_of_and_eq_zero (BitVec.ofNat 32 (bin * 64)) (BitVec.ofNat 32 (lane * 4)) hbv_disj
+    have hto := congrArg BitVec.toNat hbv
+    rw [BitVec.toNat_add, BitVec.toNat_or, BitVec.toNat_ofNat, BitVec.toNat_ofNat] at hto
+    have hb1 : bin * 64 % 2 ^ 32 = bin * 64 := Nat.mod_eq_of_lt (by omega)
+    have hl1 : lane * 4 % 2 ^ 32 = lane * 4 := Nat.mod_eq_of_lt (by omega)
+    have hsum1 : (bin * 64 + lane * 4) % 2 ^ 32 = bin * 64 + lane * 4 := Nat.mod_eq_of_lt (by omega)
+    rw [hb1, hl1, hsum1] at hto
+    exact hto.symm
+  rw [hshift_b, hshift_l, hor]
+  omega
+
+/-- Theorem 22c (`grayscale_v3` `m94`–`m98` `K`-tile `2x48 KiB` ring-buffered TMA parity & coverage):
+    Proves that for `slot(t) = t % 2` and `parity(t) = (t / 2) % 2`, consecutive reuses of the
+    same SMEM ring slot (`t` and `t + 2`) strictly flip mbarrier parity (`parity(t+2) ≠ parity(t)`),
+    and `K ∈ {4, 8}` tiles cover `16,384` / `32,768` pixels per CTA (`98,304 B` SMEM ≤ `228 KiB`). -/
+theorem gray_w20_ring2x48_parity (t : Nat) :
+    ((t + 2) % 2 = t % 2) ∧
+    (((t + 2) / 2) % 2 ≠ (t / 2) % 2) ∧
+    2 * 49152 = 98304 ∧ 98304 ≤ 228 * 1024 ∧
+    4 * 4096 = 16384 ∧ 8 * 4096 = 32768 := by
+  omega
+
+/-- Negative control 22a: dropping the `- 1` in `exp_s = ((grid - s) / S) + 1` overcounts
+    shard `0` at `grid = 6400, S = 32` (`201 ≠ 200`), hanging the hierarchical barrier forever. -/
+theorem vsum_w20_neg_control_offbyone_hangs :
+    ((6400 - 0) / 32) + 1 ≠ hierShardCount 6400 32 0 := by
+  decide
+
+/-- Negative control 22b: using wrong `LOP3` mask `0x3F80` (`16256`) instead of `0x3FC0` (`16320`)
+    collides bin `0` and bin `1` in `R=16` `16 KiB` SMEM (`(1 <<< 6) &&& 16256 = 0`). -/
+theorem hist_w20_neg_control_bad_r16_mask_collides :
+    ((1 <<< 6) &&& 16256) = ((0 <<< 6) &&& 16256) := by
+  decide
+
+/-- Negative control 22c: failing to flip mbarrier parity on ring reuse (`par = 0` for `t = 2`)
+    matches `t = 0`'s already-completed phase (`0 = 0`), causing a race against in-flight TMA. -/
+theorem gray_w20_neg_control_const_parity_races :
+    (0 : Nat) = (0 / 2) % 2 ∧ (0 : Nat) ≠ (2 / 2) % 2 := by
+  decide
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -3608,3 +3813,10 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.hist_w19_neg_control_magic_div148_overflow_fails
 #print axioms OmegaKernelForgeInvariants.gray_w19_neg_control_bfly_wrong_shift_collides
 #print axioms OmegaKernelForgeInvariants.vsum_w19_neg_control_unpadded_s32_shares_line
+
+#print axioms OmegaKernelForgeInvariants.vsum_w20_hier_shard_exact
+#print axioms OmegaKernelForgeInvariants.hist_w20_r16_lop3_bijective
+#print axioms OmegaKernelForgeInvariants.gray_w20_ring2x48_parity
+#print axioms OmegaKernelForgeInvariants.vsum_w20_neg_control_offbyone_hangs
+#print axioms OmegaKernelForgeInvariants.hist_w20_neg_control_bad_r16_mask_collides
+#print axioms OmegaKernelForgeInvariants.gray_w20_neg_control_const_parity_races

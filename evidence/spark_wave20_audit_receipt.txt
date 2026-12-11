@@ -1,0 +1,122 @@
+=== SPARK WAVE-20 PARITY + CUDA 13.0 CUBIN SASS AUDIT ===
+OMC=/home/drakestapleton/omega-mv/seed/out/omc
+Build cuda_13.0.r13.0/compiler.36424714_0
+TRACK=vectorsum_v3 PARITY=EXACT SHA100=996adc7906c9ae1c SM100A_ENTRIES=98 SM80_ENTRIES=1 SPILLS=0 STL_LDL=0 CALL_REL=0 CONST256=0
+TRACK=histogram_v3 PARITY=EXACT SHA100=3a9a9d1c44a25bbe SM100A_ENTRIES=34 SM80_ENTRIES=1 SPILLS=0 STL_LDL=0 CALL_REL=0 CONST256=0
+TRACK=grayscale_v3 PARITY=EXACT SHA100=b011a50f337589a2 SM100A_ENTRIES=64 SM80_ENTRIES=2 SPILLS=0 STL_LDL=0 CALL_REL=0 CONST256=0
+=== NEW WAVE-20 KERNEL REGISTER REPORTS ===
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m98' for 'sm_100a'
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Function properties for omega_grayscale_sm100a_m98
+/tmp/w20_audit/grayscale_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/grayscale_v3_100a.log-ptxas info    : Used 35 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m97' for 'sm_100a'
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Function properties for omega_grayscale_sm100a_m97
+/tmp/w20_audit/grayscale_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/grayscale_v3_100a.log-ptxas info    : Used 35 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m96' for 'sm_100a'
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Function properties for omega_grayscale_sm100a_m96
+/tmp/w20_audit/grayscale_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/grayscale_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m95' for 'sm_100a'
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Function properties for omega_grayscale_sm100a_m95
+/tmp/w20_audit/grayscale_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/grayscale_v3_100a.log-ptxas info    : Used 35 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m94' for 'sm_100a'
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Function properties for omega_grayscale_sm100a_m94
+/tmp/w20_audit/grayscale_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/grayscale_v3_100a.log-ptxas info    : Used 35 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Compiling entry function 'omega_grayscale_sm100a_m93' for 'sm_100a'
+/tmp/w20_audit/grayscale_v3_100a.log:ptxas info    : Function properties for omega_grayscale_sm100a_m93
+/tmp/w20_audit/grayscale_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/grayscale_v3_100a.log-ptxas info    : Used 33 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m105_r16_1024t_pfl2_naef_lop3_thresh_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m105_r16_1024t_pfl2_naef_lop3_thresh_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 16384 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m104_r16_512t_pfl2_lop3_thresh_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m104_r16_512t_pfl2_lop3_thresh_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 16384 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m103_r16_1024t_fbase_balv2_lop3_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m103_r16_1024t_fbase_balv2_lop3_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 16384 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m102_r16_1024t_pfl2_lop3_thresh_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m102_r16_1024t_pfl2_lop3_thresh_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 16384 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m98_r32_1024t_pfl2_naef_lop3_thresh_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m98_r32_1024t_pfl2_naef_lop3_thresh_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m97_r32_1024t_pfl2_norm_lop3_thresh_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m97_r32_1024t_pfl2_norm_lop3_thresh_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m96_r32_1024t_contig148_norm_pfl2_lop3_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m96_r32_1024t_contig148_norm_pfl2_lop3_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m95_r32_1024t_contig148_cs_pfl2_lop3_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m95_r32_1024t_contig148_cs_pfl2_lop3_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m94_r32_1024t_pfall_lop3_ilp6_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m94_r32_1024t_pfall_lop3_ilp6_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+--
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Compiling entry function 'omega_histogram_m93_r32_1024t_pfl2_lop3_shfl4_sm100a' for 'sm_100a'
+/tmp/w20_audit/histogram_v3_100a.log:ptxas info    : Function properties for omega_histogram_m93_r32_1024t_pfl2_lop3_shfl4_sm100a
+/tmp/w20_audit/histogram_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/histogram_v3_100a.log-ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+--
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Compiling entry function 'omega_vectorsum_1l_hier64_v4_32k_512t_na256ef_sm100a' for 'sm_100a'
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Function properties for omega_vectorsum_1l_hier64_v4_32k_512t_na256ef_sm100a
+/tmp/w20_audit/vectorsum_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/vectorsum_v3_100a.log-ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Compiling entry function 'omega_vectorsum_1l_hier32_v8_16k_256t_na256ef_sm100a' for 'sm_100a'
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Function properties for omega_vectorsum_1l_hier32_v8_16k_256t_na256ef_sm100a
+/tmp/w20_audit/vectorsum_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/vectorsum_v3_100a.log-ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Compiling entry function 'omega_vectorsum_1l_hier32_v8_32k_256t_na256ef_sm100a' for 'sm_100a'
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Function properties for omega_vectorsum_1l_hier32_v8_32k_256t_na256ef_sm100a
+/tmp/w20_audit/vectorsum_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/vectorsum_v3_100a.log-ptxas info    : Used 40 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Compiling entry function 'omega_vectorsum_1l_hier32_tma32k_512t_ef_sm100a' for 'sm_100a'
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Function properties for omega_vectorsum_1l_hier32_tma32k_512t_ef_sm100a
+/tmp/w20_audit/vectorsum_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/vectorsum_v3_100a.log-ptxas info    : Used 22 registers, used 1 barriers, 32896 bytes smem
+--
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Compiling entry function 'omega_vectorsum_1l_hier64_v8_32k_512t_na256ef_sm100a' for 'sm_100a'
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Function properties for omega_vectorsum_1l_hier64_v8_32k_512t_na256ef_sm100a
+/tmp/w20_audit/vectorsum_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/vectorsum_v3_100a.log-ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+--
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Compiling entry function 'omega_vectorsum_1l_hier32_v8_32k_512t_na256ef_sm100a' for 'sm_100a'
+/tmp/w20_audit/vectorsum_v3_100a.log:ptxas info    : Function properties for omega_vectorsum_1l_hier32_v8_32k_512t_na256ef_sm100a
+/tmp/w20_audit/vectorsum_v3_100a.log-    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+/tmp/w20_audit/vectorsum_v3_100a.log-ptxas info    : Used 24 registers, used 1 barriers, 128 bytes smem
+=== HISTOGRAM m102..m105 ATOMS.POPC.INC.32 CHECK ===
+  omega_histogram_m102_r16_1024t_pfl2_lop3_thresh_sm100a: ATOMS.POPC.INC=98 ATOMS.ADD=0
+  omega_histogram_m103_r16_1024t_fbase_balv2_lop3_sm100a: ATOMS.POPC.INC=106 ATOMS.ADD=0
+  omega_histogram_m104_r16_512t_pfl2_lop3_thresh_sm100a: ATOMS.POPC.INC=98 ATOMS.ADD=0
+  omega_histogram_m105_r16_1024t_pfl2_naef_lop3_thresh_sm100a: ATOMS.POPC.INC=98 ATOMS.ADD=0
+WAVE20_SPARK_AUDIT=PASS

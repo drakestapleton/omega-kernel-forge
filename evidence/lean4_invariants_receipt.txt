@@ -167,3 +167,9 @@
 'OmegaKernelForgeInvariants.hist_w19_neg_control_magic_div148_overflow_fails' does not depend on any axioms
 'OmegaKernelForgeInvariants.gray_w19_neg_control_bfly_wrong_shift_collides' does not depend on any axioms
 'OmegaKernelForgeInvariants.vsum_w19_neg_control_unpadded_s32_shares_line' does not depend on any axioms
+'OmegaKernelForgeInvariants.vsum_w20_hier_shard_exact' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.hist_w20_r16_lop3_bijective' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.gray_w20_ring2x48_parity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.vsum_w20_neg_control_offbyone_hangs' does not depend on any axioms
+'OmegaKernelForgeInvariants.hist_w20_neg_control_bad_r16_mask_collides' depends on axioms: [propext]
+'OmegaKernelForgeInvariants.gray_w20_neg_control_const_parity_races' does not depend on any axioms
