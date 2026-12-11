@@ -82,6 +82,15 @@ text tr_hist     "histogram_v3"
 text tr_gray     "grayscale_v3"
 text tr_vsum     "vectorsum_v3"
 text tr_cross    "cross_kernel"
+text tr_sort     "sort_v3"
+text tr_vadd     "vectoradd_v3"
+text tr_pfx      "prefixsum_v3"
+text tr_mm       "matmul_v3"
+text tr_conv     "conv2d_v3"
+text tr_morton   "morton2d_swar"
+text tr_radix    "f32_radix_key"
+text tr_gold     "goldilocks_mul"
+text tr_q4       "q4_swar_dot"
 
 text st_acc      "ACCEPTED"
 text st_rej      "REJECTED"
@@ -138,6 +147,12 @@ text m_gray_l2   "sweep_x_ef_y_el_112_128M_plus_stg256_multitile4"
 text m_gray_bw   "nonpers_4tile_tma48_pipe2_stg256_32r_100occ"
 text m_vsum_bw   "nonpers_1184cta_ldg256_pipe4_zero_atomg_pdl"
 text m_vsum_l2   "nonpers_1480cta_ldg256_evict_first_1l_wx"
+text m_sort_hyp  "radix_branchless_key_plus_l2_el_scatter_4pass"
+text m_vadd_hyp  "tma2x16k_pipelined_persisting_l2_window_120m"
+text m_pfx_hyp   "async_lookback_f64_swz_0bc_tail_persisting_l2"
+text m_mm_hyp    "2cta_tcgen05_k128_swz128b_lbo_0x3fff_epilogue"
+text m_conv_hyp  "ozaki_3slice_smem_fft64_stride33_0bc_pdl"
+text m_cpu_swar  "swar_branchless_bitmask_epsilon_4way_ilp"
 
 text s_so_h4_1   "SUPEROPT hist_addr4: EXHAUSTIVE_PROOF states=8192/8192 (256_bins x 32_lanes) PASS\n"
 text s_so_h4_2   "  BASELINE_PTX: and+bfe+bfe+shr + 4*mad.lo(128) = 8 ops (4 IMAD pipe + 4 ALU)\n"
@@ -336,6 +351,33 @@ fn track_id_slice buf view uchar * off ulong slen ulong to ulong
   if eq eq_slice buf off slen tr_cross ulong 1
     ret ulong 4
   end
+  if eq eq_slice buf off slen tr_sort ulong 1
+    ret ulong 5
+  end
+  if eq eq_slice buf off slen tr_vadd ulong 1
+    ret ulong 6
+  end
+  if eq eq_slice buf off slen tr_pfx ulong 1
+    ret ulong 7
+  end
+  if eq eq_slice buf off slen tr_mm ulong 1
+    ret ulong 8
+  end
+  if eq eq_slice buf off slen tr_conv ulong 1
+    ret ulong 9
+  end
+  if eq eq_slice buf off slen tr_morton ulong 1
+    ret ulong 10
+  end
+  if eq eq_slice buf off slen tr_radix ulong 1
+    ret ulong 11
+  end
+  if eq eq_slice buf off slen tr_gold ulong 1
+    ret ulong 12
+  end
+  if eq eq_slice buf off slen tr_q4 ulong 1
+    ret ulong 13
+  end
   ret ulong 0
 end
 
@@ -460,6 +502,42 @@ fn w_track_name fd int tid ulong to void
   end
   if eq tid ulong 3
     w_str fd tr_vsum
+    ret
+  end
+  if eq tid ulong 5
+    w_str fd tr_sort
+    ret
+  end
+  if eq tid ulong 6
+    w_str fd tr_vadd
+    ret
+  end
+  if eq tid ulong 7
+    w_str fd tr_pfx
+    ret
+  end
+  if eq tid ulong 8
+    w_str fd tr_mm
+    ret
+  end
+  if eq tid ulong 9
+    w_str fd tr_conv
+    ret
+  end
+  if eq tid ulong 10
+    w_str fd tr_morton
+    ret
+  end
+  if eq tid ulong 11
+    w_str fd tr_radix
+    ret
+  end
+  if eq tid ulong 12
+    w_str fd tr_gold
+    ret
+  end
+  if eq tid ulong 13
+    w_str fd tr_q4
     ret
   end
   w_str fd tr_cross
@@ -875,6 +953,30 @@ fn attribute_row tid ulong to void
   end
   if eq tid ulong 3
     emit_hyp tid ulong 13 m_vsum_bw get g_top 1
+    ret
+  end
+  if eq tid ulong 5
+    emit_hyp tid ulong 10 m_sort_hyp get g_top 1
+    ret
+  end
+  if eq tid ulong 6
+    emit_hyp tid ulong 11 m_vadd_hyp get g_top 1
+    ret
+  end
+  if eq tid ulong 7
+    emit_hyp tid ulong 10 m_pfx_hyp get g_top 1
+    ret
+  end
+  if eq tid ulong 8
+    emit_hyp tid ulong 11 m_mm_hyp get g_top 1
+    ret
+  end
+  if eq tid ulong 9
+    emit_hyp tid ulong 3 m_conv_hyp get g_top 1
+    ret
+  end
+  if ge tid ulong 10
+    emit_hyp tid ulong 7 m_cpu_swar get g_top 1
     ret
   end
   ret

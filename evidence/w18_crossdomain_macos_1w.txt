@@ -1,0 +1,6 @@
+=== OMEGA MULTI-DOMAIN SUPEROPTIMIZER BENCHMARK & PROOF SUITE (PURE OM-2) ===
+VERIFY_ALL PASS | morton2d=65536/65536+neg f32_radix=65536/65536+neg goldilocks=4096/4096+neg q4_dot=8192/8192+neg
+DOMAIN=morton2d_swar workers=1 ops_total=2000000 base_med_us=53912 opt_med_us=11304 base_min_us=53292 opt_min_us=11099 speedup_x100=476 parity=EXACT
+DOMAIN=f32_radix_key workers=1 ops_total=4000000 base_med_us=26477 opt_med_us=13216 base_min_us=26182 opt_min_us=12984 speedup_x100=200 parity=EXACT
+DOMAIN=goldilocks_mul workers=1 ops_total=250000 base_med_us=144993 opt_med_us=3581 base_min_us=143432 opt_min_us=3499 speedup_x100=4047 parity=EXACT
+DOMAIN=q4_swar_dot workers=1 ops_total=2000000 base_med_us=30179 opt_med_us=16649 base_min_us=29907 opt_min_us=16520 speedup_x100=181 parity=EXACT

@@ -1,0 +1,44 @@
+=== OMEGA SUPEROPT 12-TRACK CROSS-DOMAIN RECEIPT ===
+SELFTEST PASS superopt=omega_superopt stages=8/8 kb_dedup=PASS baseline_guard=PASS sym_hist4=8192/8192 sym_neg_ctrl=CAUGHT learn_adapt=PASS
+=== OMEGA SUPEROPT OBSERVE -> ATTRIBUTE -> HYPOTHESIZE ===
+TRACK=histogram_v3 VARIANT=m55_c148 p50_ns=10240 hbm_roof_ns=1333 gap_to_roof_ns=8907
+  BOTTLENECK_RANK_1=LAUNCH_SYNC_BARRIER_OVERHEAD pred_save_ns=4532
+  NEXT_HYPOTHESIS family=work_balance mechanism=contig_cta_72B_fine_residual_v2_plus_lop3_addr pred_delta_ns=-4532 family_weight=850 kb_gate=ALLOWED_NOVEL
+TRACK=grayscale_v3 VARIANT=m42 p50_ns=596000 hbm_roof_ns=536000 gap_to_roof_ns=60000
+  BOTTLENECK_RANK_1=SMEM_BANK_CONFLICTS pred_save_ns=14280
+  NEXT_HYPOTHESIS family=l2_policy mechanism=sweep_x_ef_y_el_112_128M_plus_stg256_multitile4 pred_delta_ns=-14280 family_weight=700 kb_gate=ALLOWED_NOVEL
+TRACK=vectorsum_v3 VARIANT=m41 p50_ns=38976 hbm_roof_ns=26666 gap_to_roof_ns=12310
+  BOTTLENECK_RANK_1=SMEM_BANK_CONFLICTS pred_save_ns=10176
+  NEXT_HYPOTHESIS family=pdl_reduce mechanism=nonpers_1184cta_ldg256_pipe4_zero_atomg_pdl pred_delta_ns=-10176 family_weight=700 kb_gate=ALLOWED_NOVEL
+TRACK=sort_v3 VARIANT=m12_bgrp16 p50_ns=1450834 hbm_roof_ns=533333 gap_to_roof_ns=917501
+  BOTTLENECK_RANK_1=DRAM_BW_UNDERUTILIZATION pred_save_ns=530792
+  NEXT_HYPOTHESIS family=l2_policy mechanism=radix_branchless_key_plus_l2_el_scatter_4pass pred_delta_ns=-530792 family_weight=700 kb_gate=ALLOWED_NOVEL
+TRACK=vectoradd_v3 VARIANT=m53_tma16 p50_ns=231177 hbm_roof_ns=198533 gap_to_roof_ns=32644
+  BOTTLENECK_RANK_1=DRAM_BW_UNDERUTILIZATION pred_save_ns=12489
+  NEXT_HYPOTHESIS family=tma_load_stg mechanism=tma2x16k_pipelined_persisting_l2_window_120m pred_delta_ns=-12489 family_weight=1150 kb_gate=ALLOWED_NOVEL
+TRACK=prefixsum_v3 VARIANT=m45_lb64 p50_ns=324248 hbm_roof_ns=269333 gap_to_roof_ns=54915
+  BOTTLENECK_RANK_1=DRAM_BW_UNDERUTILIZATION pred_save_ns=30843
+  NEXT_HYPOTHESIS family=l2_policy mechanism=async_lookback_f64_swz_0bc_tail_persisting_l2 pred_delta_ns=-30843 family_weight=700 kb_gate=ALLOWED_NOVEL
+TRACK=matmul_v3 VARIANT=m20_2cta p50_ns=112257 hbm_roof_ns=24533 gap_to_roof_ns=87724
+  BOTTLENECK_RANK_1=DRAM_BW_UNDERUTILIZATION pred_save_ns=82139
+  NEXT_HYPOTHESIS family=tma_load_stg mechanism=2cta_tcgen05_k128_swz128b_lbo_0x3fff_epilogue pred_delta_ns=-82139 family_weight=1150 kb_gate=ALLOWED_NOVEL
+TRACK=conv2d_v3 VARIANT=m8_ozaki p50_ns=762880 hbm_roof_ns=128000 gap_to_roof_ns=634880
+  BOTTLENECK_RANK_1=DRAM_BW_UNDERUTILIZATION pred_save_ns=474474
+  NEXT_HYPOTHESIS family=smem_layout mechanism=ozaki_3slice_smem_fft64_stride33_0bc_pdl pred_delta_ns=-474474 family_weight=850 kb_gate=ALLOWED_NOVEL
+TRACK=morton2d_swar VARIANT=base_loop16 p50_ns=40079000 hbm_roof_ns=0 gap_to_roof_ns=40079000
+  BOTTLENECK_RANK_1=SASS_ALU_ADDR_RATIO pred_save_ns=29658460
+  NEXT_HYPOTHESIS family=launch_and_pf mechanism=swar_branchless_bitmask_epsilon_4way_ilp pred_delta_ns=-29658460 family_weight=1450 kb_gate=ALLOWED_NOVEL
+TRACK=f32_radix_key VARIANT=base_branch p50_ns=22127000 hbm_roof_ns=0 gap_to_roof_ns=22127000
+  BOTTLENECK_RANK_1=SASS_ALU_ADDR_RATIO pred_save_ns=13497470
+  NEXT_HYPOTHESIS family=launch_and_pf mechanism=swar_branchless_bitmask_epsilon_4way_ilp pred_delta_ns=-13497470 family_weight=1450 kb_gate=ALLOWED_NOVEL
+TRACK=goldilocks_mul VARIANT=base_bit64 p50_ns=112989000 hbm_roof_ns=0 gap_to_roof_ns=112989000
+  BOTTLENECK_RANK_1=SASS_ALU_ADDR_RATIO pred_save_ns=91521090
+  NEXT_HYPOTHESIS family=launch_and_pf mechanism=swar_branchless_bitmask_epsilon_4way_ilp pred_delta_ns=-91521090 family_weight=1450 kb_gate=ALLOWED_NOVEL
+TRACK=q4_swar_dot VARIANT=base_loop16 p50_ns=23309000 hbm_roof_ns=0 gap_to_roof_ns=23309000
+  BOTTLENECK_RANK_1=SASS_ALU_ADDR_RATIO pred_save_ns=15617030
+  NEXT_HYPOTHESIS family=launch_and_pf mechanism=swar_branchless_bitmask_epsilon_4way_ilp pred_delta_ns=-15617030 family_weight=1450 kb_gate=ALLOWED_NOVEL
+=== OMEGA SUPEROPT MEASURE -> LEARN ===
+DECISION=ACCEPT_NEW_WINNER baseline_ns=40079000 obs_ns=9519000 obs_delta_ns=-30560000 pred_err_ns=-560000 updated_family_weight=1600 reason=verified_faster_zero_spill_oracle_pass
+DECISION=ACCEPT_NEW_WINNER baseline_ns=22127000 obs_ns=11600000 obs_delta_ns=-10527000 pred_err_ns=-527000 updated_family_weight=1750 reason=verified_faster_zero_spill_oracle_pass
+DECISION=ACCEPT_NEW_WINNER baseline_ns=112989000 obs_ns=3485000 obs_delta_ns=-109504000 pred_err_ns=-4504000 updated_family_weight=1900 reason=verified_faster_zero_spill_oracle_pass
+DECISION=ACCEPT_NEW_WINNER baseline_ns=23309000 obs_ns=14294000 obs_delta_ns=-9015000 pred_err_ns=-1015000 updated_family_weight=2000 reason=verified_faster_zero_spill_oracle_pass

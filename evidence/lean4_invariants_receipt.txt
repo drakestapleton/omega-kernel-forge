@@ -1,8 +1,8 @@
-# Lean 4 Formal Invariant Verification Receipt (Wave-18)
+# Lean 4 Formal Invariant Verification Receipt (Wave-18 Cross-Domain Superoptimizer)
 # Command: lean -DwarningAsError=true proofs/OmegaKernelForgeInvariants.lean
 # Lean version: Lean (version 4.32.2, arm64-apple-darwin24.6.0, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)
-# Timestamp UTC: 2026-12-11T15:08:15Z
-# Summary: DECLS=121 (89 main + 32 negative controls) | SORRY_HITS=0 | NATIVE_DECIDE_HITS=0 | WARNINGS=0
+# Timestamp UTC: 2026-12-11T15:32:17Z
+# Summary: DECLS=129 (93 main + 36 negative controls) | SORRY_HITS=0 | NATIVE_DECIDE_HITS=0 | WARNINGS=0
 
 'OmegaKernelForgeInvariants.sort_encode_decode_left' depends on axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.sort_encode_decode_right' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -156,3 +156,12 @@
 'OmegaKernelForgeInvariants.hist_w18_neg_control_lop3_wrong_shift_collides' does not depend on any axioms
 'OmegaKernelForgeInvariants.gray_w18_neg_control_over_l2_exceeds_b200' does not depend on any axioms
 'OmegaKernelForgeInvariants.vsum_w18_neg_control_floor_grid_drops_tail' does not depend on any axioms
+'OmegaKernelForgeInvariants.morton2d_swar_bit_exact' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.f32_radix_branchless_exact_and_inv' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.goldilocks_epsilon_identity_and_no_double_carry' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.q4_swar_4way_exact_and_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.morton2d_neg_control_bad_mask_corrupts' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.f32_radix_neg_control_missing_sign_or_inverts_order' depends on axioms: [propext,
+ Quot.sound]
+'OmegaKernelForgeInvariants.goldilocks_neg_control_wrong_eps_breaks_mod' does not depend on any axioms
+'OmegaKernelForgeInvariants.q4_swar_neg_control_dropped_lane15_error' does not depend on any axioms

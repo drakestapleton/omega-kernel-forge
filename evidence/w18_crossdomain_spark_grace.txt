@@ -1,0 +1,20 @@
+HOST=spark-b87b ARCH=aarch64 CORES=20
+=== 1-CORE SPARK GRACE INTERLEAVED A/B (11 trials) ===
+=== OMEGA MULTI-DOMAIN SUPEROPTIMIZER BENCHMARK & PROOF SUITE (PURE OM-2) ===
+VERIFY_ALL PASS | morton2d=65536/65536+neg f32_radix=65536/65536+neg goldilocks=4096/4096+neg q4_dot=8192/8192+neg
+DOMAIN=morton2d_swar workers=1 ops_total=2000000 base_med_us=40081 opt_med_us=9524 base_min_us=40071 opt_min_us=9513 speedup_x100=420 parity=EXACT
+DOMAIN=f32_radix_key workers=1 ops_total=4000000 base_med_us=22125 opt_med_us=11597 base_min_us=22100 opt_min_us=11588 speedup_x100=190 parity=EXACT
+DOMAIN=goldilocks_mul workers=1 ops_total=250000 base_med_us=111855 opt_med_us=3483 base_min_us=111553 opt_min_us=3477 speedup_x100=3211 parity=EXACT
+DOMAIN=q4_swar_dot workers=1 ops_total=2000000 base_med_us=23290 opt_med_us=14285 base_min_us=23276 opt_min_us=14276 speedup_x100=163 parity=EXACT
+=== 20-CORE SPARK GRACE PARALLEL FULL-CHIP RUN (20 workers, OS-scheduled across 20 cores) ===
+SPARK_20CORE_WALL_MS=4406 WORKERS=20 EXACT_PARITY=80/80
+--- Worker 0 ---
+DOMAIN=morton2d_swar workers=1 ops_total=2000000 base_med_us=88586 opt_med_us=21924 base_min_us=84294 opt_min_us=20007 speedup_x100=404 parity=EXACT
+DOMAIN=f32_radix_key workers=1 ops_total=4000000 base_med_us=32536 opt_med_us=17214 base_min_us=32342 opt_min_us=17190 speedup_x100=189 parity=EXACT
+DOMAIN=goldilocks_mul workers=1 ops_total=250000 base_med_us=182438 opt_med_us=4798 base_min_us=113019 opt_min_us=3492 speedup_x100=3801 parity=EXACT
+DOMAIN=q4_swar_dot workers=1 ops_total=2000000 base_med_us=23288 opt_med_us=14284 base_min_us=23282 opt_min_us=14274 speedup_x100=163 parity=EXACT
+--- Worker 19 ---
+DOMAIN=morton2d_swar workers=20 ops_total=2000000 base_med_us=83799 opt_med_us=20022 base_min_us=83585 opt_min_us=20002 speedup_x100=418 parity=EXACT
+DOMAIN=f32_radix_key workers=20 ops_total=4000000 base_med_us=32481 opt_med_us=17283 base_min_us=32333 opt_min_us=17191 speedup_x100=187 parity=EXACT
+DOMAIN=goldilocks_mul workers=20 ops_total=250000 base_med_us=130253 opt_med_us=4786 base_min_us=113151 opt_min_us=3482 speedup_x100=2721 parity=EXACT
+DOMAIN=q4_swar_dot workers=20 ops_total=2000000 base_med_us=23299 opt_med_us=14299 base_min_us=23293 opt_min_us=14285 speedup_x100=162 parity=EXACT
