@@ -1,0 +1,2037 @@
+{
+  "hist:m55_c148": [
+    {
+      "kernel": "omega_histogram_m55_r32_1024t_pfl2_thresh_sm100a",
+      "grid": "(148, 1, 1)",
+      "block": "(1024, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 10497280.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 12.73,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 10816.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 22.33,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 532496.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 314.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 9.73,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 39.91,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 1471316.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 19.81,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.1,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.08,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 34.56,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 5.73,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 6.96,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 10.39,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 5.5,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "hist:m84_c148": [
+    {
+      "kernel": "omega_histogram_m84_r32_1024t_fbase_balv2_ilp4_sm100a",
+      "grid": "(148, 1, 1)",
+      "block": "(1024, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 10497792.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 11.93,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 11520.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 22.35,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 534200.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 373.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 10.41,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 39.74,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 1505271.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 20.57,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.04,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.28,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 35.82,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 3.53,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 6.37,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 12.87,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 6.76,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "hist:m85_c148": [
+    {
+      "kernel": "omega_histogram_m85_r32_1024t_fbase_balv2_lop3_ilp4_sm100a",
+      "grid": "(148, 1, 1)",
+      "block": "(1024, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 10498048.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 12.0,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 11488.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 22.34,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 534210.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 314.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 4.97,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 39.61,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 1519489.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 20.21,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.04,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.26,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 34.64,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 3.02,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 6.55,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 11.36,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 7.09,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "hist:m87_c148": [
+    {
+      "kernel": "omega_histogram_m87_r32_1024t_fbase_balv2_lop3_l1na256_sm100a",
+      "grid": "(148, 1, 1)",
+      "block": "(1024, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 10497792.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 11.8,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 11680.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 22.36,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 534218.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 343.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 4.9,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 39.29,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 1519484.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 20.05,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.04,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.21,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 35.37,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 3.16,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 6.61,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 9.73,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 7.1,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "gray:m42": [
+    {
+      "kernel": "omega_grayscale_sm100a_m42",
+      "grid": "(65536, 1, 1)",
+      "block": "(256, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 3221604608.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 995770880.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 79.83,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 688640.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 2765703.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 150999023.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 50337045.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 5.63,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 46.69,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 72669934.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 2.36,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 4.4,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.09,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 72.45,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 6.27,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.61,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 5.54,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.12,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "gray:m60": [
+    {
+      "kernel": "omega_grayscale_sm100a_m60",
+      "grid": "(65536, 1, 1)",
+      "block": "(256, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 3221276416.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 995477248.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 79.47,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 691680.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 1981867.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 150997640.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 50333947.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 6.58,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 46.65,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 91630345.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 2.43,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 3.01,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 68.83,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 7.21,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.58,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 8.98,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.64,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "gray:m61": [
+    {
+      "kernel": "omega_grayscale_sm100a_m61",
+      "grid": "(32768, 1, 1)",
+      "block": "(256, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 3221258240.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 997671680.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 79.63,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 690624.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 4167018.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 150999959.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 50337004.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 5.56,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 23.58,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 70570301.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 1.74,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 2.22,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 63.26,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 1.73,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.04,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 17.77,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 5.79,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "gray:m62": [
+    {
+      "kernel": "omega_grayscale_sm100a_m62",
+      "grid": "(32768, 1, 1)",
+      "block": "(256, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 3221643008.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 996324352.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 79.49,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 691712.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 1918248.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 150999713.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 50368615.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 6.41,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 23.14,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 96224279.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 1.65,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 2.9,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 54.91,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 2.48,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.93,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 21.16,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 6.81,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "gray:m63": [
+    {
+      "kernel": "omega_grayscale_sm100a_m63",
+      "grid": "(65536, 1, 1)",
+      "block": "(256, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 3221349120.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 993883904.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 79.46,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 691520.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 2594894.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 0.01,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 151000092.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 50334635.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 5.61,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 46.69,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 76130933.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 2.37,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 4.31,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.08,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 73.37,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 5.88,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.75,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 5.58,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.21,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "gray:m64": [
+    {
+      "kernel": "omega_grayscale_sm100a_m64",
+      "grid": "(65536, 1, 1)",
+      "block": "(256, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 3221275392.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 998544384.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 79.53,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 691616.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 2417360.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 150997684.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 50333948.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 5.61,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 46.7,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 75743511.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 2.35,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 4.28,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.08,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 73.3,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 5.49,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.69,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 5.56,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.26,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "gray:m65": [
+    {
+      "kernel": "omega_grayscale_sm100a_m65",
+      "grid": "(65536, 1, 1)",
+      "block": "(256, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 3221286912.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 996160768.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 79.1,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 695008.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 2620975.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 0.02,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 150997624.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 50333935.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 5.67,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 46.71,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 86107664.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 2.41,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 4.4,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.09,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 72.36,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 6.01,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.94,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 5.81,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.57,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "vsum:m41": [
+    {
+      "kernel": "omega_vectorsum_pdl_v4_32k_512t_na_ef_sm100a",
+      "grid": "(6400, 1, 1)",
+      "block": "(512, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 209734912.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 3179008.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 69.14,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 40224.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 8185.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 0.09,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 9832200.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 310.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 11.15,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 83.22,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 7436800.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 19.9,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.14,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.14,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 61.24,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 2.01,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 2.63,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 6.52,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 4.28,
+          "unit": "%"
+        }
+      }
+    },
+    {
+      "kernel": "omega_vsum_finalize128_sm100a",
+      "grid": "(1, 1, 1)",
+      "block": "(128, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 20992.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 0.04,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 6400.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 30.26,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 1891.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 277.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.05,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.47,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 5.69,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 155.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 4.39,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.31,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 45.23,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 10.66,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.86,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "vsum:m55": [
+    {
+      "kernel": "omega_vectorsum_pdl_v4_32k_512t_na_ef_s32_sm100a",
+      "grid": "(6400, 1, 1)",
+      "block": "(512, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 209728256.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 3201536.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 68.17,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 40800.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 8312.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 0.09,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 9832160.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 874.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 10.95,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 83.35,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 7436800.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 21.24,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.14,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.14,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 59.16,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 1.98,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 2.52,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 6.26,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 4.17,
+          "unit": "%"
+        }
+      }
+    },
+    {
+      "kernel": "omega_vsum_finalize32_sm100a",
+      "grid": "(1, 1, 1)",
+      "block": "(32, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 7424.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 0.02,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 6240.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 37.02,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 1173.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 149.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.12,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 1.56,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 30.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 1.1,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 55.94,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 14.5,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.77,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "vsum:m64": [
+    {
+      "kernel": "omega_vectorsum_nobar_v8x4_64k_512t_na256b_ef_s128_sm100a",
+      "grid": "(3200, 1, 1)",
+      "block": "(512, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 209744640.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 3586048.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 65.04,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 42848.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 5543.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 20.01,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 10651262.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 148.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 8.72,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 78.3,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 4812800.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.69,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.29,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 89.49,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 1.64,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.23,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 3.63,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 2.02,
+          "unit": "%"
+        }
+      }
+    },
+    {
+      "kernel": "omega_vsum_finalize128_sm100a",
+      "grid": "(1, 1, 1)",
+      "block": "(128, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 21248.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 0.05,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 5728.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 30.06,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 1765.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 283.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.06,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.5,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 5.66,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 155.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 2.86,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.34,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 44.43,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 11.57,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 4.26,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "vsum:m65": [
+    {
+      "kernel": "omega_vectorsum_pdl_v4_32k_512t_na256b_ef_s32_sm100a",
+      "grid": "(6400, 1, 1)",
+      "block": "(512, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 209726720.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 3208704.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 69.33,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 40096.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 8551.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 19.9,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 10651366.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 879.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 10.97,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 83.77,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 7532800.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 22.56,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.13,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.14,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 57.75,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 1.94,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 2.59,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 6.05,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 4.07,
+          "unit": "%"
+        }
+      }
+    },
+    {
+      "kernel": "omega_vsum_finalize32_sm100a",
+      "grid": "(1, 1, 1)",
+      "block": "(32, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 7680.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 0.02,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 5472.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 35.74,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 1173.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 154.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.13,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 1.56,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 30.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 1.09,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 47.08,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 14.32,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.72,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "vsum:m66": [
+    {
+      "kernel": "omega_vectorsum_nobar_v8x4_64k_512t_na256b_ef_s32_sm100a",
+      "grid": "(3200, 1, 1)",
+      "block": "(512, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 209751296.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 3050496.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 60.98,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 45536.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 5533.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 20.01,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 10651374.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 882.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 8.23,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 74.28,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 4812800.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.69,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.29,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 88.56,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 1.61,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.22,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 3.55,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 1.98,
+          "unit": "%"
+        }
+      }
+    },
+    {
+      "kernel": "omega_vsum_finalize32_sm100a",
+      "grid": "(1, 1, 1)",
+      "block": "(32, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 7424.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 0.02,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 5504.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 35.6,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 1181.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 170.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.13,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 1.56,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 30.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 1.09,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 47.8,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 14.33,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.72,
+          "unit": "%"
+        }
+      }
+    }
+  ],
+  "vsum:m67": [
+    {
+      "kernel": "omega_vectorsum_pdl_v4_32k_512t_cs256b_s32_sm100a",
+      "grid": "(6400, 1, 1)",
+      "block": "(512, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 209727232.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 3103488.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 69.61,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 39936.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 23856.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 19.91,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 10651334.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 346.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 11.1,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 83.33,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 6918400.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 21.33,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 0.14,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.16,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 59.07,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 2.22,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 1.88,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 7.37,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 4.06,
+          "unit": "%"
+        }
+      }
+    },
+    {
+      "kernel": "omega_vsum_finalize32_sm100a",
+      "grid": "(1, 1, 1)",
+      "block": "(32, 1, 1)",
+      "metrics": {
+        "dram__bytes_read.sum": {
+          "val": 7424.0,
+          "unit": "byte"
+        },
+        "dram__bytes_write.sum": {
+          "val": 0.0,
+          "unit": "byte"
+        },
+        "dram__throughput.avg.pct_of_peak_sustained_elapsed": {
+          "val": 0.02,
+          "unit": "%"
+        },
+        "gpu__time_duration.sum": {
+          "val": 5536.0,
+          "unit": "ns"
+        },
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum": {
+          "val": 0.0,
+          "unit": ""
+        },
+        "lts__t_sector_hit_rate.pct": {
+          "val": 34.52,
+          "unit": "%"
+        },
+        "lts__t_sectors_op_read.sum": {
+          "val": 1183.0,
+          "unit": "sector"
+        },
+        "lts__t_sectors_op_write.sum": {
+          "val": 170.0,
+          "unit": "sector"
+        },
+        "sm__pipe_fma_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active": {
+          "val": 0.13,
+          "unit": "%"
+        },
+        "sm__warps_active.avg.pct_of_peak_sustained_active": {
+          "val": 1.56,
+          "unit": "%"
+        },
+        "smsp__inst_executed.sum": {
+          "val": 30.0,
+          "unit": "inst"
+        },
+        "smsp__warp_issue_stalled_barrier_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_drain_per_warp_active.pct": {
+          "val": 1.09,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_lg_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": {
+          "val": 47.47,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_mio_throttle_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_not_selected_per_warp_active.pct": {
+          "val": 0.0,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_short_scoreboard_per_warp_active.pct": {
+          "val": 14.32,
+          "unit": "%"
+        },
+        "smsp__warp_issue_stalled_wait_per_warp_active.pct": {
+          "val": 3.72,
+          "unit": "%"
+        }
+      }
+    }
+  ]
+}

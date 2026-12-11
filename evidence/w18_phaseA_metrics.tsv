@@ -1,0 +1,4 @@
+track	variant	p50_ns	mean_ns	ci95_ns	gpu_timer_ns	dram_rd_mb	dram_wr_mb	dram_pct_x100	l2_hit_x100	bank_conf	stall_mem_x100	stall_bar_x100	stall_alu_x100	max_work_b	avg_work_b	regs	spills	const256	ctas	launch_ns
+histogram_v3	m55_c148	10240	9412	280	5408	10	0	2044	2228	0	3813	2114	633	96	69	32	0	0	148	4832
+grayscale_v3	m42	596000	596678	394	581920	3072	948	9444	0	1262220	8644	129	356	16384	16384	54	0	0	65536	14080
+vectorsum_v3	m41	38976	39100	191	34944	200	0	8775	9	23	6820	1837	397	64	64	24	0	0	6400	7776

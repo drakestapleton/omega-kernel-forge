@@ -1,7 +1,8 @@
-# Lean 4 Formal Invariant Verification Receipt (Wave-17)
+# Lean 4 Formal Invariant Verification Receipt (Wave-18)
 # Command: lean -DwarningAsError=true proofs/OmegaKernelForgeInvariants.lean
 # Lean version: Lean (version 4.32.2, arm64-apple-darwin24.6.0, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)
-# Timestamp UTC: 2026-12-11T13:18:30Z
+# Timestamp UTC: 2026-12-11T15:08:15Z
+# Summary: DECLS=121 (89 main + 32 negative controls) | SORRY_HITS=0 | NATIVE_DECIDE_HITS=0 | WARNINGS=0
 
 'OmegaKernelForgeInvariants.sort_encode_decode_left' depends on axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.sort_encode_decode_right' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -144,3 +145,14 @@
 'OmegaKernelForgeInvariants.vecsum_w17_m55_32shard_1warp_exact' does not depend on any axioms
 'OmegaKernelForgeInvariants.hist_v32_neg_control_u16_overflow_corrupts_hi' does not depend on any axioms
 'OmegaKernelForgeInvariants.vecsum_w17_neg_control_unbalanced_floor_drops_rem' does not depend on any axioms
+'OmegaKernelForgeInvariants.hist_w18_lop3_addr_bijection_and_bounds' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'OmegaKernelForgeInvariants.hist_w18_lop3_bitwise_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.hist_w18_balv2_fbase_exact' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.gray_w18_m61_pipelined_2x48k_exact' does not depend on any axioms
+'OmegaKernelForgeInvariants.gray_w18_twoband_partition_exact' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.vsum_w18_tile_grid_and_shards_exact' does not depend on any axioms
+'OmegaKernelForgeInvariants.hist_w18_neg_control_lop3_wrong_shift_collides' does not depend on any axioms
+'OmegaKernelForgeInvariants.gray_w18_neg_control_over_l2_exceeds_b200' does not depend on any axioms
+'OmegaKernelForgeInvariants.vsum_w18_neg_control_floor_grid_drops_tail' does not depend on any axioms

@@ -1,0 +1,70 @@
+=== SPARK WAVE-18 3-TRACK + SUPEROPT PARITY + PTXAS/NVDISASM AUDIT ===
+DATE_UTC=2026-12-11T15:09:13Z
+HOST=spark-b87b ARCH=aarch64
+OMC_SHA256=6ac2b1e7bd9b37f8800a0199960f9cb8170707d9fc58f51f3f00125a2d070173
+PTXAS_VER=Build cuda_13.0.r13.0/compiler.36424714_0
+
+=== SUPEROPTIMIZER: src/omega_superopt.om (a64linux native) ===
+SELFTEST PASS superopt=omega_superopt stages=8/8 kb_dedup=PASS baseline_guard=PASS sym_hist4=8192/8192 sym_neg_ctrl=CAUGHT learn_adapt=PASS
+SUPEROPT hist_addr4: EXHAUSTIVE_PROOF states=8192/8192 (256_bins x 32_lanes) PASS
+  BASELINE_PTX: and+bfe+bfe+shr + 4*mad.lo(128) = 8 ops (4 IMAD pipe + 4 ALU)
+=== OMEGA SUPEROPT OBSERVE -> ATTRIBUTE -> HYPOTHESIZE ===
+TRACK=histogram_v3 VARIANT=m55_c148 p50_ns=10240 hbm_roof_ns=1333 gap_to_roof_ns=8907
+  BOTTLENECK_RANK_1=LAUNCH_SYNC_BARRIER_OVERHEAD pred_save_ns=4532
+  NEXT_HYPOTHESIS family=work_balance mechanism=contig_cta_72B_fine_residual_v2_plus_lop3_addr pred_delta_ns=-4532 family_weight=850 kb_gate=ALLOWED_NOVEL
+TRACK=grayscale_v3 VARIANT=m42 p50_ns=596000 hbm_roof_ns=536000 gap_to_roof_ns=60000
+  BOTTLENECK_RANK_1=SMEM_BANK_CONFLICTS pred_save_ns=14280
+
+=== TRACK: histogram_v3 (omega_histogram.om) ===
+=== OMEGA HISTOGRAM_V3 V31 PURE OM-2 SELFTEST ===
+PASS test_1_0pct_random (N=65536, 0% contention, modes 0..48 exact)
+PASS test_2_10pct_evil (N=65536, 10% contention, evil=137, modes 0..48 exact)
+PASS test_3_40pct_evil (N=65536, 40% contention, evil=42, modes 0..48 exact)
+PASS test_4_90pct_evil (N=65536, 90% contention, evil=200, modes 0..48 exact)
+PASS test_5_100pct_evil (N=32768, 100% contention, evil=7, modes 0..48 exact)
+PASS test_6_odd_tails (N=0,1,7,15,16,17,31,32,33,511,513,1023,1025,4099 exact)
+PASS test_7_idempotent (4x back-to-back ping-pong + bell15 + cluster4 + TMA8K + 1L ATOMG + 4-way SHFL exact)
+PASS test_8_neg_control (1-bin +1 fault caught by exact verifier)
+ALL 8 SELFTESTS PASSED | V31 default=m55_c148 (Precomputed-Threshold ATOMG.32 + CCTL.E.PF2 + x86_64 W^X launcher; live Modal #2 10,220.16 ns pub Sub 983354 / 10,240.00 ns sec PB Sub 983356 & 983394)
+PARITY_SM100A=EXACT
+PARITY_SM80=EXACT
+PARITY_SUBMISSION=EXACT
+CUBIN_SM100A_SHA256=467ec7ea0d4eece3ca4c9ab44df4ee7c9183fbc8e5cf17fda66dcd29b961bcc2
+SM100A_SUMMARY entries=23 nonzero_spills=0 STL_LDL=0 CALL_REL=0 CONST256=0
+CUBIN_SM80_SHA256=a1f3a64b9ea14f3e8060b8bf447e02c59067331969c8b594b76a4629ad2a3956
+SM80_SUMMARY entries=1 nonzero_spills=0
+
+=== TRACK: grayscale_v3 (omega_grayscale.om) ===
+SELFTEST PASS track=grayscale_v3 mode=tma64_m36_default_plus_14shfl align100a=16B_tma_32B_shfl align80=48%16==0 sizes_verified=8 max_err_bound=1e-6 neg_control=PASS
+PARITY_SM100A=EXACT
+PARITY_SM80=EXACT
+PARITY_SUBMISSION=EXACT
+CUBIN_SM100A_SHA256=b7800bd0b02ef078d1113391aead7ac140e527c90f84645e4ddfb58a34059249
+SM100A_SUMMARY entries=45 nonzero_spills=0 STL_LDL=0 CALL_REL=0 CONST256=0
+CUBIN_SM80_SHA256=034d8bf9134071c9582691cdc40f0e743459af75d2e6ac1bb6743389a52fbdf7
+SM80_SUMMARY entries=2 nonzero_spills=0
+
+=== TRACK: vectorsum_v3 (omega_vectorsum.om) ===
+=== omega_vectorsum --selftest (Pure Seeded OM-2 Wave-4: PDL + red.f32) ===
+  [PASS] Case 1: scaled+offset normal N=32768 (modes 0,1,2,3 + sm80 exact parity)
+  [PASS] Case 2: 17 odd/edge tail lengths N=0..20003 (modes 0,1,2,3 + sm80)
+  [PASS] Case 3: 4x repeated-call idempotency (dirty output, varying grid/mode)
+  [PASS] Case 4: negative control A (1-element corruption detected)
+  [PASS] Case 5: negative control B (pure-f32 precision drift on large offset detected)
+  [INFO] B200 Wave-4: PDL (PREEXIT+ACQBULK) + red.relaxed.gpu.global.add.f32 (0 CCTL.IVALL)
+SELFTEST PASS (all 5 checks verified across PDL modes 0/1/2, baseline 3, and sm80)
+PARITY_SM100A=EXACT
+PARITY_SM80=EXACT
+PARITY_SUBMISSION=EXACT
+CUBIN_SM100A_SHA256=e3560d0995a819f0ece201a2fd5d73a9f692ac43bd0fc26bf7f75f9095cb2b52
+SM100A_SUMMARY entries=68 nonzero_spills=0 STL_LDL=0 CALL_REL=0 CONST256=0
+CUBIN_SM80_SHA256=3fc1b95c53a6a74480052f5baf6542fb8dc09129f08bba98c6aa7284f097292d
+SM80_SUMMARY entries=1 nonzero_spills=0
+
+=== SPARK GPU & SERVING HEALTH (UNTOUCHED) ===
+2026-12-11T13:54:14Z aien-keep(root): updated locked .omp/agent/mcp.json from /tmp/spark-omp-stage/mcp.json
+2026-12-11T13:54:14Z aien-keep(root): updated locked .omp/agent/agents from /tmp/spark-omp-stage/agents
+2026-12-11T13:54:14Z aien-keep(root): updated locked .omp/agent/skills from /tmp/spark-omp-stage/skills
+SPARK_18090=HEALTHY
+SPARK_18091=UNBOUND
+WAVE18_SPARK_AUDIT=PASS

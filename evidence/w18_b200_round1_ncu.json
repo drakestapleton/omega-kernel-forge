@@ -1,0 +1,208 @@
+{
+  "gray_42": {
+    "0:omega_grayscale_sm100a_m42": {
+      "dram__bytes_read.sum": "3221257216 byte",
+      "dram__bytes_write.sum": "996424448 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "79.67 %",
+      "gpu__time_duration.sum": "690048 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "2672338",
+      "lts__t_sector_hit_rate.pct": "0.00 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "2.39 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "73.22 %"
+    }
+  },
+  "gray_54": {
+    "0:omega_grayscale_sm100a_m54": {
+      "dram__bytes_read.sum": "3213199360 byte",
+      "dram__bytes_write.sum": "1017011712 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "77.84 %",
+      "gpu__time_duration.sum": "708352 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "2317975",
+      "lts__t_sector_hit_rate.pct": "0.25 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "2.35 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "75.06 %"
+    }
+  },
+  "gray_55": {
+    "0:omega_grayscale_sm100a_m55": {
+      "dram__bytes_read.sum": "3221207040 byte",
+      "dram__bytes_write.sum": "993937408 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "77.69 %",
+      "gpu__time_duration.sum": "707232 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "2316173",
+      "lts__t_sector_hit_rate.pct": "0.10 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "2.32 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "74.77 %"
+    }
+  },
+  "gray_56": {
+    "0:omega_grayscale_sm100a_m56": {
+      "dram__bytes_read.sum": "3221298176 byte",
+      "dram__bytes_write.sum": "1015015424 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "78.07 %",
+      "gpu__time_duration.sum": "707328 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "29483287",
+      "lts__t_sector_hit_rate.pct": "0.04 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "2.71 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "48.10 %"
+    }
+  },
+  "gray_57": {
+    "0:omega_grayscale_sm100a_m57": {
+      "dram__bytes_read.sum": "3220924928 byte",
+      "dram__bytes_write.sum": "1015000576 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "78.09 %",
+      "gpu__time_duration.sum": "707104 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "29510636",
+      "lts__t_sector_hit_rate.pct": "0.04 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "1.64 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "45.87 %"
+    }
+  },
+  "gray_59": {
+    "0:omega_grayscale_sm100a_m59": {
+      "dram__bytes_read.sum": "3221210368 byte",
+      "dram__bytes_write.sum": "996224000 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "77.61 %",
+      "gpu__time_duration.sum": "708320 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "2253469",
+      "lts__t_sector_hit_rate.pct": "0.10 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "2.26 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "75.34 %"
+    }
+  },
+  "vsum_41": {
+    "0:omega_vectorsum_pdl_v4_32k_512t_na_ef_sm100a": {
+      "dram__bytes_read.sum": "178307072 byte",
+      "dram__bytes_write.sum": "16384 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "62.00 %",
+      "gpu__time_duration.sum": "37568 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "45",
+      "lts__t_sector_hit_rate.pct": "10.14 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "19.90 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "57.31 %"
+    },
+    "1:omega_vsum_finalize128_sm100a": {
+      "dram__bytes_read.sum": "3584 byte",
+      "dram__bytes_write.sum": "0 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "0.01 %",
+      "gpu__time_duration.sum": "5824 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "0",
+      "lts__t_sector_hit_rate.pct": "114.90 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "3.63 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "27.80 %"
+    }
+  },
+  "vsum_55": {
+    "0:omega_vectorsum_pdl_v4_32k_512t_na_ef_s32_sm100a": {
+      "dram__bytes_read.sum": "178310656 byte",
+      "dram__bytes_write.sum": "6656 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "62.01 %",
+      "gpu__time_duration.sum": "37568 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "31",
+      "lts__t_sector_hit_rate.pct": "10.13 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "19.89 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "57.68 %"
+    },
+    "1:omega_vsum_finalize32_sm100a": {
+      "dram__bytes_read.sum": "2816 byte",
+      "dram__bytes_write.sum": "0 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "0.01 %",
+      "gpu__time_duration.sum": "5696 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "0",
+      "lts__t_sector_hit_rate.pct": "69.60 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "0 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "21.79 %"
+    }
+  },
+  "vsum_56": {
+    "0:omega_vectorsum_np_tma32_256t_epdl_s32_sm100a": {
+      "dram__bytes_read.sum": "178919680 byte",
+      "dram__bytes_write.sum": "4096 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "58.15 %",
+      "gpu__time_duration.sum": "40160 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "10094",
+      "lts__t_sector_hit_rate.pct": "9.95 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "3.87 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "64.35 %"
+    },
+    "1:omega_vsum_finalize32_sm100a": {
+      "dram__bytes_read.sum": "3072 byte",
+      "dram__bytes_write.sum": "0 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "0.01 %",
+      "gpu__time_duration.sum": "5440 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "0",
+      "lts__t_sector_hit_rate.pct": "61.36 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "0 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "27.22 %"
+    }
+  },
+  "vsum_57": {
+    "0:omega_vectorsum_np_tma64_256t_epdl_s32_sm100a": {
+      "dram__bytes_read.sum": "178893568 byte",
+      "dram__bytes_write.sum": "4096 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "58.24 %",
+      "gpu__time_duration.sum": "40096 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "4174",
+      "lts__t_sector_hit_rate.pct": "9.94 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "3.45 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "69.42 %"
+    },
+    "1:omega_vsum_finalize32_sm100a": {
+      "dram__bytes_read.sum": "3072 byte",
+      "dram__bytes_write.sum": "0 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "0.01 %",
+      "gpu__time_duration.sum": "5504 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "0",
+      "lts__t_sector_hit_rate.pct": "60.48 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "0 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "25.74 %"
+    }
+  },
+  "vsum_59": {
+    "0:omega_vectorsum_pdl_v4x8_32k_256t_epdl_s32_sm100a": {
+      "dram__bytes_read.sum": "178178048 byte",
+      "dram__bytes_write.sum": "4096 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "58.34 %",
+      "gpu__time_duration.sum": "39904 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "86",
+      "lts__t_sector_hit_rate.pct": "10.17 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "18.07 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "69.23 %"
+    },
+    "1:omega_vsum_finalize32_sm100a": {
+      "dram__bytes_read.sum": "3328 byte",
+      "dram__bytes_write.sum": "0 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "0.01 %",
+      "gpu__time_duration.sum": "5440 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "0",
+      "lts__t_sector_hit_rate.pct": "53.97 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "0 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "26.52 %"
+    }
+  },
+  "hist_55_148": {
+    "0:omega_histogram_m55_r32_1024t_pfl2_thresh_sm100a": {
+      "dram__bytes_read.sum": "10497024 byte",
+      "dram__bytes_write.sum": "0 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "12.94 %",
+      "gpu__time_duration.sum": "10656 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "0",
+      "lts__t_sector_hit_rate.pct": "22.35 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "19.73 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "33.10 %"
+    }
+  },
+  "hist_83_148": {
+    "0:omega_histogram_m83_r32_1024t_balv2_ilp4_iadd3_sm100a": {
+      "dram__bytes_read.sum": "10498048 byte",
+      "dram__bytes_write.sum": "0 byte",
+      "dram__throughput.avg.pct_of_peak_sustained_elapsed": "11.51 %",
+      "gpu__time_duration.sum": "11968 ns",
+      "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "0",
+      "lts__t_sector_hit_rate.pct": "22.37 %",
+      "smsp__warp_issue_stalled_barrier_per_warp_active.pct": "20.37 %",
+      "smsp__warp_issue_stalled_long_scoreboard_per_warp_active.pct": "33.85 %"
+    }
+  }
+}

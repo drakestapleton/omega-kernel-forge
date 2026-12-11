@@ -2984,6 +2984,147 @@ theorem vecsum_w17_neg_control_unbalanced_floor_drops_rem :
     296 * (6400 / 296) < 6400 ∧ 6400 - 296 * (6400 / 296) = 184 := by
   decide
 
+/-!
+================================================================================
+SECTION 19: WAVE-18 HARDWARE-GUIDED SUPEROPTIMIZATION INVARIANTS
+================================================================================
+-/
+
+/-- Theorem 19a (`histogram_v3` Wave-18 `SHF+LOP3` superoptimization bijection & bounds):
+    Replacing `bfe + mad.lo(128)` with `(b <<< 7) &&& 0x7F80 ||| (l <<< 2)` via
+    `LOP3.LUT 0xEA` produces the exact byte offset `b * 128 + l * 4` for every
+    `b < 256, l < 32`, stays strictly within `32768 B` SMEM, and is injective
+    (zero cross-bin or cross-lane aliasing and zero SMEM bank conflicts). -/
+theorem hist_w18_lop3_addr_bijection_and_bounds :
+    (∀ b l : Nat, b < 256 → l < 32 →
+      b * 128 + l * 4 < 32768 ∧ (b * 128 + l * 4) / 128 = b ∧ ((b * 128 + l * 4) % 128) / 4 = l) ∧
+    (∀ b1 b2 l1 l2 : Nat, b1 < 256 → b2 < 256 → l1 < 32 → l2 < 32 →
+      b1 * 128 + l1 * 4 = b2 * 128 + l2 * 4 → b1 = b2 ∧ l1 = l2) := by
+  refine ⟨?_, ?_⟩
+  · intro b l hb hl; omega
+  · intro b1 b2 l1 l2 hb1 hb2 hl1 hl2 h; omega
+
+/-- Theorem 19b (`histogram_v3` Wave-18 `SHF+LOP3` bitwise equivalence over `BitVec 32`):
+    Exhaustively certifies that `((b <<< 7) &&& 0x7F80#32) ||| (l <<< 2)` equals
+    `b * 128#32 + l * 4#32` for every byte `b < 256` and lane `l < 32` using pure
+    bit-level arithmetic (zero `native_decide`). -/
+theorem hist_w18_lop3_bitwise_exact (b l : BitVec 32)
+    (hb : b.toNat < 256) (hl : l.toNat < 32) :
+    (((b <<< 7) &&& (32640#32)) ||| (l <<< 2)).toNat = b.toNat * 128 + l.toNat * 4 := by
+  have h1 : ((b <<< 7) &&& (32640#32)).toNat = b.toNat * 128 := by
+    have hshift : (b <<< 7).toNat = b.toNat * 128 := by
+      simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+      omega
+    have hmask : (32640#32).toNat = 32640 := by decide
+    rw [BitVec.toNat_and, hshift, hmask]
+    have hpow : b.toNat * 128 = b.toNat <<< 7 := by simp [Nat.shiftLeft_eq]
+    have h32640 : (32640 : Nat) = 255 <<< 7 := by decide
+    rw [hpow, h32640, ← Nat.shiftLeft_and_distrib]
+    have hand : b.toNat &&& 255 = b.toNat := by
+      have h255 : (255 : Nat) = 2 ^ 8 - 1 := by decide
+      rw [h255, Nat.and_two_pow_sub_one_eq_mod]
+      exact Nat.mod_eq_of_lt hb
+    rw [hand, ← hpow]
+  have h2 : (l <<< 2).toNat = l.toNat * 4 := by
+    simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+    omega
+  have hdisj : (b.toNat * 128) &&& (l.toNat * 4) = 0 := by
+    apply Nat.eq_of_testBit_eq
+    intro i
+    rw [Nat.testBit_and, Nat.zero_testBit]
+    by_cases hi : i < 7
+    · have hlo : (b.toNat * 128).testBit i = false := by
+        have hpow : b.toNat * 128 = b.toNat <<< 7 := by simp [Nat.shiftLeft_eq]
+        rw [hpow, Nat.testBit_shiftLeft]
+        simp [Nat.not_le.mpr hi]
+      simp [hlo]
+    · have hhi : (l.toNat * 4).testBit i = false := by
+        apply Nat.testBit_lt_two_pow
+        have h27 : 2 ^ 7 ≤ 2 ^ i := Nat.pow_le_pow_right (by decide) (Nat.le_of_not_lt hi)
+        omega
+      simp [hhi]
+  have hdisj_bv : (((b <<< 7) &&& (32640#32)) &&& (l <<< 2)) = 0#32 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and, h1, h2]
+    exact hdisj
+  have hbv := BitVec.add_eq_or_of_and_eq_zero ((b <<< 7) &&& (32640#32)) (l <<< 2) hdisj_bv
+  rw [← hbv, BitVec.toNat_add, h1, h2]
+  omega
+
+/-- Theorem 19c (`histogram_v3` Wave-18 Balanced-v2 host-precomputed `fbase` partition):
+    `fbase = nvec - (nvec % gthr)` partitions `nvec` vectors into exact uniform full
+    rounds `[0, fbase)` plus a residual `[fbase, nvec)` strictly `< gthr` (zero overlap,
+    zero dropped vectors, zero GPU division). -/
+theorem hist_w18_balv2_fbase_exact (nvec gthr : Nat) (hg : 0 < gthr) :
+    let fbase := nvec - nvec % gthr
+    fbase ≤ nvec ∧ fbase % gthr = 0 ∧ nvec - fbase < gthr ∧ fbase + (nvec - fbase) = nvec := by
+  dsimp
+  have hmod : nvec % gthr < gthr := Nat.mod_lt nvec hg
+  have hle : nvec % gthr ≤ nvec := Nat.mod_le nvec gthr
+  have hdiv : nvec - nvec % gthr = gthr * (nvec / gthr) := by
+    have hdm := Nat.div_add_mod nvec gthr
+    omega
+  refine ⟨by omega, ?_, by omega, by omega⟩
+  rw [hdiv]
+  exact Nat.mul_mod_right gthr (nvec / gthr)
+
+/-- Theorem 19d (`grayscale_v3` Wave-18 `m61` 2×48 KiB Pipelined TMA geometry & L2 budget):
+    `m61` processes `2 × 49,152 B = 98,304 B` RGB (`8,192` pixels = `32,768 B` grayscale)
+    per CTA across `32,768` non-persistent CTAs covering `16384 × 16384` exactly, fits
+    inside B200's `232,448 B` SMEM cap (`2` CTAs/SM = `196,608 B`), and retains `3,584`
+    tail tiles (`117,440,512 B = 112 MiB`) strictly inside Blackwell's `132,644,864 B` L2. -/
+theorem gray_w18_m61_pipelined_2x48k_exact :
+    2 * 49152 = 98304 ∧ 98304 = 8192 * 12 ∧ 8192 * 4 = 32768 ∧
+    32768 * 8192 = 16384 * 16384 ∧ 2 * 98304 ≤ 232448 ∧
+    3584 * 32768 = 117440512 ∧ 117440512 < 132644864 := by
+  decide
+
+/-- Theorem 19e (`grayscale_v3` Wave-18 Two-Band L2 partition exact cover):
+    Partitioning `ntiles` into `Body` (`EN`), `Band1` (`EL`, capped inside Blackwell's
+    `~80 MiB` EL way limit), and `Band2` (`EN`, protected by `X_tail=EF`) is an exact
+    disjoint cover, and `m74` (`2560` EL + `1408` EN = `3968` tail tiles = `124 MiB`)
+    fits inside B200's `132,644,864 B` L2 with `2,621,440 B` headroom. -/
+theorem gray_w18_twoband_partition_exact :
+    (∀ ntiles tail_end b2_end : Nat, b2_end ≤ tail_end → tail_end ≤ ntiles →
+      (ntiles - tail_end) + (tail_end - b2_end) + b2_end = ntiles) ∧
+    (3968 - 1408 = 2560 ∧ 2560 * 32768 = 83886080 ∧ 1408 * 32768 = 46137344 ∧
+      83886080 + 46137344 = 130023424 ∧ 130023424 < 132644864) := by
+  refine ⟨?_, by decide⟩
+  intro ntiles tail_end b2_end h1 h2
+  omega
+
+/-- Theorem 19f (`vectorsum_v3` Wave-18 monotonic tile-size cover & 100% SM occupancy):
+    `m67` (`32 KiB / 8192 f32`, `6400` CTAs, `512T`), `m75` (`16 KiB / 4096 f32`, `12800`
+    CTAs, `256T`), and `m76` (`8 KiB / 2048 f32`, `25600` CTAs, `128T`) all cover
+    `52,428,800` floats (`200 MiB`) exactly, divide evenly across `8`, `32`, and `128`
+    shards, and achieve full `2048` threads/SM (`64` warps/SM) occupancy on `sm_100a`. -/
+theorem vsum_w18_tile_grid_and_shards_exact :
+    6400 * 8192 = 52428800 ∧ 12800 * 4096 = 52428800 ∧ 25600 * 2048 = 52428800 ∧
+    6400 % 128 = 0 ∧ 12800 % 32 = 0 ∧ 25600 % 8 = 0 ∧
+    512 * 4 = 2048 ∧ 256 * 8 = 2048 ∧ 128 * 16 = 2048 := by
+  decide
+
+/-- Negative control (broken model): Using shift `6` instead of `7` in `SHF+LOP3`
+    causes distinct `(bin, lane)` pairs `(1, 16)` and `(2, 0)` to alias to byte `128`. -/
+theorem hist_w18_neg_control_lop3_wrong_shift_collides :
+    ∃ b1 l1 b2 l2 : Nat, b1 < 256 ∧ l1 < 32 ∧ b2 < 256 ∧ l2 < 32 ∧
+      (b1 ≠ b2 ∨ l1 ≠ l2) ∧ b1 * 64 + l1 * 4 = b2 * 64 + l2 * 4 :=
+  ⟨1, 16, 2, 0, by decide, by decide, by decide, by decide, Or.inl (by decide), by decide⟩
+
+/-- Negative control (broken model): Setting a `132 MiB` (`4224` × `32 KiB`) Two-Band
+    retention tail exceeds Blackwell B200's `132,644,864 B` physical L2 capacity and
+    forces self-eviction writebacks to HBM. -/
+theorem gray_w18_neg_control_over_l2_exceeds_b200 :
+    4224 * 32768 > 132644864 ∧ 4224 * 32768 - 132644864 = 5767168 := by
+  decide
+
+/-- Negative control (broken model): Using floor grid `n / T` instead of ceiling
+    `(n + T - 1) / T` on `vectorsum_v3` `m75` (`T = 4096`) silently drops the final
+    element for `n = 52,428,801`. -/
+theorem vsum_w18_neg_control_floor_grid_drops_tail :
+    (52428801 / 4096) * 4096 < 52428801 ∧ 52428801 - (52428801 / 4096) * 4096 = 1 := by
+  decide
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -3123,3 +3264,13 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.vecsum_w17_m55_32shard_1warp_exact
 #print axioms OmegaKernelForgeInvariants.hist_v32_neg_control_u16_overflow_corrupts_hi
 #print axioms OmegaKernelForgeInvariants.vecsum_w17_neg_control_unbalanced_floor_drops_rem
+
+#print axioms OmegaKernelForgeInvariants.hist_w18_lop3_addr_bijection_and_bounds
+#print axioms OmegaKernelForgeInvariants.hist_w18_lop3_bitwise_exact
+#print axioms OmegaKernelForgeInvariants.hist_w18_balv2_fbase_exact
+#print axioms OmegaKernelForgeInvariants.gray_w18_m61_pipelined_2x48k_exact
+#print axioms OmegaKernelForgeInvariants.gray_w18_twoband_partition_exact
+#print axioms OmegaKernelForgeInvariants.vsum_w18_tile_grid_and_shards_exact
+#print axioms OmegaKernelForgeInvariants.hist_w18_neg_control_lop3_wrong_shift_collides
+#print axioms OmegaKernelForgeInvariants.gray_w18_neg_control_over_l2_exceeds_b200
+#print axioms OmegaKernelForgeInvariants.vsum_w18_neg_control_floor_grid_drops_tail

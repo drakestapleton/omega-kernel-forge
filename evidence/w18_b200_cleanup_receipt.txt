@@ -1,0 +1,18 @@
+OMEGA KERNEL FORGE — WAVE 18 CLOUD B200 RESOURCE CLEANUP RECEIPT
+Timestamp UTC: 2026-12-11T14:58:00Z
+Provider: Nebius via orx CLI (--no-telemetry, DO_NOT_TRACK=1, DISABLE_TELEMETRY=1)
+Org ID: 01a17a1e-c5bc-701c-94d5-f15d99ee612c
+Provisioned B200 Instance ID: 01a2655d-44de-7c72-8db5-d0a6cb762819 (B200 x1, 204.12.163.176, $8.50/hr)
+Unrelated Instance Touched: NONE (01a26538-3714-7fc8-a096-01a71cffb23c untouched)
+
+Dedicated B200 Runs Completed Before Credit-Cap Auto-Termination:
+- Phase A Causal Profiling & Stage Decomposition: evidence/w18_b200_phaseA_profile.json (SM=1965 MHz, HBM3e=3996 MHz, 148 SMs, 128 MiB L2)
+- Round 1 Interleaved A/B + ncu: evidence/w18_b200_round1.json, evidence/w18_b200_round1_ncu.json
+- Round 2 Interleaved A/B + ncu: evidence/w18_b200_round2.json, evidence/w18_b200_round2_ncu.json (26/26 correctness PASS)
+- Round 3 Interleaved A/B: evidence/w18_b200_round3.json (29/29 correctness PASS)
+- XID Telemetry across all dedicated B200 runs: XID_DELTA=0
+
+Post-Run Termination Verification:
+Command: DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 orx --no-telemetry instance list 01a17a1e-c5bc-701c-94d5-f15d99ee612c
+Output:  No instances in org 01a17a1e-c5bc-701c-94d5-f15d99ee612c.
+Result:  ACTIVE_B200_INSTANCES=0 | REMAINING_TMP=0 (ephemeral VM destroyed) | XID_DELTA=0
