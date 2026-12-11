@@ -17,6 +17,8 @@ elif _MATMUL_MODE == 2:
 else:
     _GM_VAL = 8
 _GM_SHIFT = 2 if _GM_VAL == 4 else (1 if _GM_VAL == 2 else (4 if _GM_VAL == 16 else (0 if _GM_VAL == 1 else 3)))
+_ST_ENV = os.environ.get('OMEGA_MATMUL_STAIL', '')
+_STAIL_VAL = int(_ST_ENV) if _ST_ENV else (3 if _MATMUL_MODE == 3 else 1)
 
 _PTX_SM100A = '''
 .version 8.8
@@ -1543,13 +1545,14 @@ K4_DONE:
     .param .u32 M,
     .param .u32 N,
     .param .u32 K,
-    .param .u32 split_k_tail
+    .param .u32 split_k_tail,
+    .param .u32 group_m_shift
 )
 .reqnctapercluster 2, 1, 1
 {
     .reg .pred %p<14>;
     .reg .b16 %h<2>;
-    .reg .u32 %r<60>;
+    .reg .u32 %r<62>;
     .reg .b32 %rh<8>, %bm<4>;
     .reg .u64 %rd<16>;
     .reg .b64 %bd<4>;
@@ -1564,6 +1567,9 @@ K4_DONE:
     ld.param.u32 %r1, [N];
     ld.param.u32 %r2, [K];
     ld.param.u32 %r50, [split_k_tail];
+    ld.param.u32 %r60, [group_m_shift];
+    mov.u32 %r61, 1;
+    shl.b32 %r61, %r61, %r60;
 
     mov.u32 %r3, %tid.x;
     mov.u32 %r4, %ctaid.x;
@@ -1666,12 +1672,12 @@ K5_TMA_FULL:
     mov.u32 %r48, 0;
     mov.u32 %r47, %r16;
 K5_TMA_COORDS:
-    shl.b32 %r19, %r14, 3;
+    shl.b32 %r19, %r14, %r60;
     div.u32 %r20, %r40, %r19;
     rem.u32 %r21, %r40, %r19;
-    shl.b32 %r22, %r20, 3;
+    shl.b32 %r22, %r20, %r60;
     sub.u32 %r23, %r13, %r22;
-    min.u32 %r23, %r23, 8;
+    min.u32 %r23, %r23, %r61;
     rem.u32 %r24, %r21, %r23;
     add.u32 %r24, %r22, %r24;
     div.u32 %r25, %r21, %r23;
@@ -1844,12 +1850,12 @@ K5_EPI_FULL:
     @%p4 bra K5_EPI_DRAIN;
     mov.u32 %r40, %r17;
 K5_EPI_COORDS:
-    shl.b32 %r19, %r14, 3;
+    shl.b32 %r19, %r14, %r60;
     div.u32 %r20, %r40, %r19;
     rem.u32 %r21, %r40, %r19;
-    shl.b32 %r22, %r20, 3;
+    shl.b32 %r22, %r20, %r60;
     sub.u32 %r23, %r13, %r22;
-    min.u32 %r23, %r23, 8;
+    min.u32 %r23, %r23, %r61;
     rem.u32 %r24, %r21, %r23;
     add.u32 %r24, %r22, %r24;
     div.u32 %r25, %r21, %r23;
@@ -2425,6 +2431,1377 @@ K6_EXIT:
     mov.u32 %r11, 512;
     tcgen05.dealloc.cta_group::2.sync.aligned.b32 %r12, %r11;
 K6_DONE:
+    ret;
+}
+.visible .entry omega_gemm_tcgen05_2sm_v2(
+    .param .u64 ptr_tmap_A,
+    .param .u64 ptr_tmap_B,
+    .param .u64 ptr_tmap_C,
+    .param .u64 ptr_W_f32,
+    .param .u32 M,
+    .param .u32 N,
+    .param .u32 K,
+    .param .u32 split_k_tail,
+    .param .u32 group_m_shift
+)
+.reqnctapercluster 2, 1, 1
+{
+    .reg .pred %p<14>;
+    .reg .b16 %h<2>;
+    .reg .u32 %r<62>;
+    .reg .b32 %rh<8>, %bm<4>;
+    .reg .u64 %rd<14>;
+    .reg .b64 %bd<4>;
+    .reg .f32 %ft<32>;
+
+    ld.param.u64 %rd0, [ptr_tmap_A];
+    ld.param.u64 %rd1, [ptr_tmap_B];
+    ld.param.u64 %rd2, [ptr_tmap_C];
+    ld.param.u64 %rd10, [ptr_W_f32];
+    ld.param.u32 %r0, [M];
+    ld.param.u32 %r1, [N];
+    ld.param.u32 %r2, [K];
+    ld.param.u32 %r50, [split_k_tail];
+    ld.param.u32 %r60, [group_m_shift];
+    mov.u32 %r61, 1;
+    shl.b32 %r61, %r61, %r60;
+
+    mov.u32 %r3, %tid.x;
+    mov.u32 %r4, %ctaid.x;
+    mov.u32 %r5, %nctaid.x;
+    mov.u32 %r44, %cluster_ctarank;
+    shr.u32 %r4, %r4, 1;
+    shr.u32 %r5, %r5, 1;
+    mov.u64 %rd3, smem2;
+    cvt.u32.u64 %r6, %rd3;
+
+    shr.u32 %r7, %r3, 5;
+    and.b32 %r8, %r3, 31;
+    add.u32 %r9, %r6, 229376;
+
+    setp.eq.u32 %p0, %r3, 0;
+    @!%p0 bra K7_SKIP_MBAR;
+    mbarrier.init.shared::cta.b64 [%r9 + 0], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 8], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 16], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 24], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 32], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 40], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 48], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 56], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 64], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 72], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 80], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 88], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 96], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 104], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 112], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 120], 2;
+    fence.mbarrier_init.release.cluster;
+K7_SKIP_MBAR:
+    setp.eq.u32 %p1, %r7, 0;
+    @!%p1 bra K7_SKIP_ALLOC;
+    add.u32 %r10, %r9, 128;
+    mov.u32 %r11, 512;
+    tcgen05.alloc.cta_group::2.sync.aligned.shared::cta.b32 [%r10], %r11;
+K7_SKIP_ALLOC:
+    barrier.cluster.arrive.aligned;
+    barrier.cluster.wait.aligned;
+    ld.shared.u32 %r12, [%r9 + 128];
+    mapa.shared::cluster.u32 %r45, %r9, 0;
+
+    shr.u32 %r13, %r0, 8;
+    shr.u32 %r14, %r1, 8;
+    mul.lo.u32 %r15, %r13, %r14;
+    shr.u32 %r16, %r2, 6;
+
+    mov.u32 %r51, %r15;
+    mov.u32 %r52, 0;
+    mov.u32 %r56, 0;
+    mov.u32 %r57, 0;
+    mov.u32 %r58, 0;
+    mov.u32 %r59, %r16;
+    setp.gt.u32 %p11, %r50, 1;
+    @!%p11 bra K7_SCHED_DONE;
+    div.u32 %r53, %r15, %r5;
+    mul.lo.u32 %r51, %r53, %r5;
+    sub.u32 %r54, %r15, %r51;
+    mul.lo.u32 %r55, %r54, %r50;
+    setp.lt.u32 %p12, %r4, %r55;
+    @!%p12 bra K7_SCHED_DONE;
+    mov.u32 %r52, 1;
+    div.u32 %r56, %r4, %r50;
+    rem.u32 %r57, %r4, %r50;
+    mul.lo.u32 %r58, %r57, %r16;
+    div.u32 %r58, %r58, %r50;
+    add.u32 %r59, %r57, 1;
+    mul.lo.u32 %r59, %r59, %r16;
+    div.u32 %r59, %r59, %r50;
+K7_SCHED_DONE:
+
+    setp.eq.u32 %p2, %r7, 4;
+    @%p2 bra K7_TMA;
+    setp.eq.u32 %p3, %r7, 5;
+    @%p3 bra K7_MMA;
+    bra K7_EPI;
+
+K7_TMA:
+    setp.ne.u32 %p4, %r8, 0;
+    @%p4 bra K7_EXIT;
+    mov.u32 %r17, %r4;
+    mov.u32 %r18, 0;
+    mov.u32 %r29, 0;
+    mov.u32 %r30, 0;
+    mov.u32 %r49, 0;
+K7_TMA_TILE:
+    setp.ne.u32 %p4, %r49, 0;
+    @%p4 bra K7_EXIT;
+    setp.lt.u32 %p4, %r17, %r51;
+    @!%p4 bra K7_TMA_TAIL;
+    mov.u32 %r40, %r17;
+    mov.u32 %r48, 0;
+    mov.u32 %r47, %r16;
+    add.u32 %r17, %r17, %r5;
+    bra K7_TMA_COORDS;
+K7_TMA_TAIL:
+    setp.eq.u32 %p4, %r52, 0;
+    @%p4 bra K7_EXIT;
+    mov.u32 %r49, 1;
+    add.u32 %r40, %r51, %r56;
+    mov.u32 %r48, %r58;
+    mov.u32 %r47, %r59;
+K7_TMA_COORDS:
+    shl.b32 %r19, %r14, %r60;
+    div.u32 %r20, %r40, %r19;
+    rem.u32 %r21, %r40, %r19;
+    shl.b32 %r22, %r20, %r60;
+    sub.u32 %r23, %r13, %r22;
+    min.u32 %r23, %r23, %r61;
+    rem.u32 %r24, %r21, %r23;
+    add.u32 %r24, %r22, %r24;
+    div.u32 %r25, %r21, %r23;
+    and.b32 %r26, %r20, 1;
+    setp.ne.u32 %p5, %r26, 0;
+    sub.u32 %r27, %r14, 1;
+    sub.u32 %r27, %r27, %r25;
+    selp.u32 %r25, %r27, %r25, %p5;
+    shl.b32 %r24, %r24, 8;
+    shl.b32 %r26, %r44, 7;
+    add.u32 %r24, %r24, %r26;
+    shl.b32 %r25, %r25, 8;
+    add.u32 %r25, %r25, %r26;
+    mov.u32 %r28, %r48;
+K7_TMA_K:
+    setp.ge.u32 %p5, %r18, 6;
+    @!%p5 bra K7_TMA_ISSUE;
+    shl.b32 %r31, %r29, 3;
+    add.u32 %r31, %r31, 48;
+    add.u32 %r31, %r9, %r31;
+    xor.b32 %r32, %r30, 1;
+K7_TMA_WAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r32;
+    @!%p6 bra K7_TMA_WAIT;
+K7_TMA_ISSUE:
+    shl.b32 %r31, %r29, 3;
+    add.u32 %r31, %r45, %r31;
+    mbarrier.arrive.expect_tx.shared::cluster.b64 _, [%r31], 32768;
+    shl.b32 %r33, %r29, 15;
+    add.u32 %r33, %r6, %r33;
+    shl.b32 %r34, %r28, 6;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r33], [%rd0, {%r34, %r24}], [%r31];
+    add.u32 %r35, %r33, 16384;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r25, %r34}], [%r31];
+    add.u32 %r35, %r35, 8192;
+    add.u32 %r36, %r25, 64;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r36, %r34}], [%r31];
+    add.u32 %r18, %r18, 1;
+    add.u32 %r29, %r29, 1;
+    setp.eq.u32 %p5, %r29, 6;
+    selp.u32 %r29, 0, %r29, %p5;
+    @%p5 xor.b32 %r30, %r30, 1;
+    add.u32 %r28, %r28, 1;
+    setp.lt.u32 %p5, %r28, %r47;
+    @%p5 bra K7_TMA_K;
+    bra K7_TMA_TILE;
+
+K7_MMA:
+    setp.ne.u32 %p4, %r44, 0;
+    @%p4 bra K7_EXIT;
+    setp.ne.u32 %p4, %r8, 0;
+    @%p4 bra K7_EXIT;
+    mov.u32 %r17, %r4;
+    mov.u32 %r29, 0;
+    mov.u32 %r30, 0;
+    mov.u32 %r19, 0;
+    mov.u32 %r49, 0;
+    mov.b32 %bm0, 0x10410010;
+    mov.b16 %h0, 3;
+    mov.u32 %r21, 0;
+    mov.u64 %rd4, 0x4000404000010000;
+    mov.u64 %rd5, 0x4000404002000000;
+K7_MMA_TILE:
+    setp.ne.u32 %p4, %r49, 0;
+    @%p4 bra K7_EXIT;
+    setp.lt.u32 %p4, %r17, %r51;
+    @!%p4 bra K7_MMA_TAIL;
+    mov.u32 %r48, 0;
+    mov.u32 %r47, %r16;
+    add.u32 %r17, %r17, %r5;
+    bra K7_MMA_GO;
+K7_MMA_TAIL:
+    setp.eq.u32 %p4, %r52, 0;
+    @%p4 bra K7_EXIT;
+    mov.u32 %r49, 1;
+    mov.u32 %r48, %r58;
+    mov.u32 %r47, %r59;
+K7_MMA_GO:
+    and.b32 %r22, %r19, 1;
+    shr.u32 %r23, %r19, 1;
+    and.b32 %r23, %r23, 1;
+    setp.ge.u32 %p5, %r19, 2;
+    @!%p5 bra K7_MMA_TBUF_OK;
+    shl.b32 %r24, %r22, 3;
+    add.u32 %r24, %r24, 112;
+    add.u32 %r24, %r9, %r24;
+    xor.b32 %r25, %r23, 1;
+K7_MMA_TWAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r24], %r25;
+    @!%p6 bra K7_MMA_TWAIT;
+K7_MMA_TBUF_OK:
+    shl.b32 %r26, %r22, 8;
+    add.u32 %r26, %r12, %r26;
+    mov.b32 %bm2, %r26;
+    mov.u32 %r28, %r48;
+K7_MMA_K:
+    shl.b32 %r31, %r29, 3;
+    add.u32 %r31, %r9, %r31;
+K7_MMA_ABWAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r30;
+    @!%p6 bra K7_MMA_ABWAIT;
+    shl.b32 %r33, %r29, 15;
+    add.u32 %r33, %r6, %r33;
+    shr.u32 %r34, %r33, 4;
+    cvt.u64.u32 %rd6, %r34;
+    or.b64 %rd6, %rd6, %rd4;
+    add.u32 %r35, %r33, 16384;
+    shr.u32 %r35, %r35, 4;
+    cvt.u64.u32 %rd7, %r35;
+    or.b64 %rd7, %rd7, %rd5;
+    setp.ne.u32 %p7, %r28, %r48;
+    setp.eq.u32 %p8, %r21, 0;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p7;
+    add.u64 %rd6, %rd6, 2;
+    add.u64 %rd7, %rd7, 128;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p8;
+    add.u64 %rd6, %rd6, 2;
+    add.u64 %rd7, %rd7, 128;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p8;
+    add.u64 %rd6, %rd6, 2;
+    add.u64 %rd7, %rd7, 128;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p8;
+    add.u32 %r31, %r31, 48;
+    tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.multicast::cluster.b64 [%r31], %h0;
+    add.u32 %r29, %r29, 1;
+    setp.eq.u32 %p5, %r29, 6;
+    selp.u32 %r29, 0, %r29, %p5;
+    @%p5 xor.b32 %r30, %r30, 1;
+    add.u32 %r28, %r28, 1;
+    setp.lt.u32 %p5, %r28, %r47;
+    @%p5 bra K7_MMA_K;
+    shl.b32 %r31, %r22, 3;
+    add.u32 %r31, %r31, 96;
+    add.u32 %r31, %r9, %r31;
+    tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.multicast::cluster.b64 [%r31], %h0;
+    add.u32 %r19, %r19, 1;
+    bra K7_MMA_TILE;
+
+K7_EPI:
+    mov.u32 %r17, %r4;
+    mov.u32 %r38, 0;
+    mov.u32 %r46, 0;
+    mov.u32 %r49, 0;
+    shl.b32 %r36, %r7, 5;
+    add.u32 %r36, %r36, %r8;
+    shl.b32 %r37, %r7, 21;
+    add.u32 %r37, %r12, %r37;
+    and.b32 %r47, %r36, 7;
+    shl.b32 %r43, %r36, 7;
+    add.u32 %r43, %r43, 196608;
+    add.u32 %r43, %r6, %r43;
+    setp.eq.u32 %p9, %r3, 0;
+K7_EPI_TILE:
+    setp.ne.u32 %p4, %r49, 0;
+    @%p4 bra K7_EPI_DRAIN;
+    setp.lt.u32 %p4, %r17, %r51;
+    @!%p4 bra K7_EPI_TAIL;
+    mov.u32 %r40, %r17;
+    add.u32 %r17, %r17, %r5;
+    shl.b32 %r19, %r14, %r60;
+    div.u32 %r20, %r40, %r19;
+    rem.u32 %r21, %r40, %r19;
+    shl.b32 %r22, %r20, %r60;
+    sub.u32 %r23, %r13, %r22;
+    min.u32 %r23, %r23, %r61;
+    rem.u32 %r24, %r21, %r23;
+    add.u32 %r24, %r22, %r24;
+    div.u32 %r25, %r21, %r23;
+    and.b32 %r26, %r20, 1;
+    setp.ne.u32 %p5, %r26, 0;
+    sub.u32 %r27, %r14, 1;
+    sub.u32 %r27, %r27, %r25;
+    selp.u32 %r25, %r27, %r25, %p5;
+    shl.b32 %r24, %r24, 8;
+    shl.b32 %r26, %r44, 7;
+    add.u32 %r24, %r24, %r26;
+    shl.b32 %r25, %r25, 8;
+    and.b32 %r22, %r38, 1;
+    shr.u32 %r23, %r38, 1;
+    and.b32 %r23, %r23, 1;
+    shl.b32 %r31, %r22, 3;
+    add.u32 %r31, %r31, 96;
+    add.u32 %r31, %r9, %r31;
+K7_EPI_WAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r23;
+    @!%p6 bra K7_EPI_WAIT;
+    tcgen05.fence::after_thread_sync;
+    shl.b32 %r39, %r22, 8;
+    add.u32 %r39, %r37, %r39;
+    mov.u32 %r40, 0;
+K7_EPI_CHUNK:
+    @%p9 cp.async.bulk.wait_group.read 1;
+    bar.sync 1, 128;
+    and.b32 %r41, %r46, 1;
+    shl.b32 %r41, %r41, 14;
+    add.u32 %r42, %r43, %r41;
+    mov.u32 %r32, 0;
+K7_EPI_SUB:
+    tcgen05.ld.sync.aligned.32x32b.x32.b32 {%ft0, %ft1, %ft2, %ft3, %ft4, %ft5, %ft6, %ft7, %ft8, %ft9, %ft10, %ft11, %ft12, %ft13, %ft14, %ft15, %ft16, %ft17, %ft18, %ft19, %ft20, %ft21, %ft22, %ft23, %ft24, %ft25, %ft26, %ft27, %ft28, %ft29, %ft30, %ft31}, [%r39];
+    tcgen05.wait::ld.sync.aligned;
+    cvt.rn.f16x2.f32 %rh0, %ft1, %ft0;
+    cvt.rn.f16x2.f32 %rh1, %ft3, %ft2;
+    cvt.rn.f16x2.f32 %rh2, %ft5, %ft4;
+    cvt.rn.f16x2.f32 %rh3, %ft7, %ft6;
+    cvt.rn.f16x2.f32 %rh4, %ft9, %ft8;
+    cvt.rn.f16x2.f32 %rh5, %ft11, %ft10;
+    cvt.rn.f16x2.f32 %rh6, %ft13, %ft12;
+    cvt.rn.f16x2.f32 %rh7, %ft15, %ft14;
+    shl.b32 %r33, %r32, 2;
+    xor.b32 %r34, %r33, %r47;
+    shl.b32 %r34, %r34, 4;
+    add.u32 %r34, %r42, %r34;
+    st.shared.v4.b32 [%r34], {%rh0, %rh1, %rh2, %rh3};
+    add.u32 %r33, %r33, 1;
+    xor.b32 %r34, %r33, %r47;
+    shl.b32 %r34, %r34, 4;
+    add.u32 %r34, %r42, %r34;
+    st.shared.v4.b32 [%r34], {%rh4, %rh5, %rh6, %rh7};
+    cvt.rn.f16x2.f32 %rh0, %ft17, %ft16;
+    cvt.rn.f16x2.f32 %rh1, %ft19, %ft18;
+    cvt.rn.f16x2.f32 %rh2, %ft21, %ft20;
+    cvt.rn.f16x2.f32 %rh3, %ft23, %ft22;
+    cvt.rn.f16x2.f32 %rh4, %ft25, %ft24;
+    cvt.rn.f16x2.f32 %rh5, %ft27, %ft26;
+    cvt.rn.f16x2.f32 %rh6, %ft29, %ft28;
+    cvt.rn.f16x2.f32 %rh7, %ft31, %ft30;
+    add.u32 %r33, %r33, 1;
+    xor.b32 %r34, %r33, %r47;
+    shl.b32 %r34, %r34, 4;
+    add.u32 %r34, %r42, %r34;
+    st.shared.v4.b32 [%r34], {%rh0, %rh1, %rh2, %rh3};
+    add.u32 %r33, %r33, 1;
+    xor.b32 %r34, %r33, %r47;
+    shl.b32 %r34, %r34, 4;
+    add.u32 %r34, %r42, %r34;
+    st.shared.v4.b32 [%r34], {%rh4, %rh5, %rh6, %rh7};
+    add.u32 %r39, %r39, 32;
+    add.u32 %r32, %r32, 1;
+    setp.lt.u32 %p5, %r32, 2;
+    @%p5 bra K7_EPI_SUB;
+    fence.proxy.async.shared::cta;
+    tcgen05.fence::before_thread_sync;
+    bar.sync 1, 128;
+    @!%p9 bra K7_EPI_NOS;
+    add.u32 %r33, %r6, 196608;
+    add.u32 %r33, %r33, %r41;
+    shl.b32 %r34, %r40, 6;
+    add.u32 %r34, %r25, %r34;
+    cp.async.bulk.tensor.2d.global.shared::cta.bulk_group [%rd2, {%r34, %r24}], [%r33];
+    cp.async.bulk.commit_group;
+K7_EPI_NOS:
+    add.u32 %r46, %r46, 1;
+    add.u32 %r40, %r40, 1;
+    setp.lt.u32 %p5, %r40, 4;
+    @%p5 bra K7_EPI_CHUNK;
+    @!%p9 bra K7_EPI_NOREL;
+    shl.b32 %r31, %r22, 3;
+    add.u32 %r31, %r31, 112;
+    add.u32 %r31, %r45, %r31;
+    mbarrier.arrive.shared::cluster.b64 _, [%r31];
+K7_EPI_NOREL:
+    add.u32 %r38, %r38, 1;
+    bra K7_EPI_TILE;
+
+K7_EPI_TAIL:
+    setp.eq.u32 %p4, %r52, 0;
+    @%p4 bra K7_EPI_DRAIN;
+    mov.u32 %r49, 1;
+    and.b32 %r22, %r38, 1;
+    shr.u32 %r23, %r38, 1;
+    and.b32 %r23, %r23, 1;
+    shl.b32 %r31, %r22, 3;
+    add.u32 %r31, %r31, 96;
+    add.u32 %r31, %r9, %r31;
+K7_EPI_TWAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r23;
+    @!%p6 bra K7_EPI_TWAIT;
+    tcgen05.fence::after_thread_sync;
+    shl.b32 %r39, %r22, 8;
+    add.u32 %r39, %r37, %r39;
+    shl.b32 %r26, %r56, 1;
+    add.u32 %r26, %r26, %r44;
+    mad.lo.u32 %r27, %r26, %r50, %r57;
+    cvt.u64.u32 %rd12, %r27;
+    shl.b64 %rd12, %rd12, 17;
+    add.u64 %rd12, %rd10, %rd12;
+    cvt.u64.u32 %rd13, %r36;
+    shl.b64 %rd13, %rd13, 5;
+    add.u64 %rd12, %rd12, %rd13;
+    mov.u32 %r40, 0;
+K7_SK_WR:
+    tcgen05.ld.sync.aligned.32x32b.x32.b32 {%ft0, %ft1, %ft2, %ft3, %ft4, %ft5, %ft6, %ft7, %ft8, %ft9, %ft10, %ft11, %ft12, %ft13, %ft14, %ft15, %ft16, %ft17, %ft18, %ft19, %ft20, %ft21, %ft22, %ft23, %ft24, %ft25, %ft26, %ft27, %ft28, %ft29, %ft30, %ft31}, [%r39];
+    tcgen05.wait::ld.sync.aligned;
+    st.global.wb.v8.f32 [%rd12 + 0], {%ft0, %ft1, %ft2, %ft3, %ft4, %ft5, %ft6, %ft7};
+    st.global.wb.v8.f32 [%rd12 + 4096], {%ft8, %ft9, %ft10, %ft11, %ft12, %ft13, %ft14, %ft15};
+    st.global.wb.v8.f32 [%rd12 + 8192], {%ft16, %ft17, %ft18, %ft19, %ft20, %ft21, %ft22, %ft23};
+    st.global.wb.v8.f32 [%rd12 + 12288], {%ft24, %ft25, %ft26, %ft27, %ft28, %ft29, %ft30, %ft31};
+    add.u32 %r39, %r39, 32;
+    add.u64 %rd12, %rd12, 16384;
+    add.u32 %r40, %r40, 1;
+    setp.lt.u32 %p5, %r40, 8;
+    @%p5 bra K7_SK_WR;
+    tcgen05.fence::before_thread_sync;
+    bar.sync 1, 128;
+    @!%p9 bra K7_EPI_DRAIN;
+    shl.b32 %r31, %r22, 3;
+    add.u32 %r31, %r31, 112;
+    add.u32 %r31, %r45, %r31;
+    mbarrier.arrive.shared::cluster.b64 _, [%r31];
+
+K7_EPI_DRAIN:
+    @%p9 cp.async.bulk.wait_group 0;
+K7_EXIT:
+    @%p11 griddepcontrol.launch_dependents;
+    barrier.cluster.arrive.aligned;
+    barrier.cluster.wait.aligned;
+    @!%p1 bra K7_DONE;
+    tcgen05.relinquish_alloc_permit.cta_group::2.sync.aligned;
+    mov.u32 %r11, 512;
+    tcgen05.dealloc.cta_group::2.sync.aligned.b32 %r12, %r11;
+K7_DONE:
+    ret;
+}
+.visible .entry omega_gemm_splitk_reduce(
+    .param .u64 ptr_W_f32,
+    .param .u64 ptr_C,
+    .param .u32 M,
+    .param .u32 N,
+    .param .u32 ft,
+    .param .u32 split_k_tail,
+    .param .u32 group_m_shift
+)
+.maxntid 128, 1, 1
+{
+    .shared .align 128 .b8 smem_red[16384];
+    .reg .pred %p<6>;
+    .reg .u32 %r<34>;
+    .reg .b32 %rh<8>;
+    .reg .u64 %rd<10>;
+    .reg .f32 %ft<8>, %fs<8>;
+
+    ld.param.u64 %rd0, [ptr_W_f32];
+    ld.param.u64 %rd1, [ptr_C];
+    ld.param.u32 %r0, [M];
+    ld.param.u32 %r1, [N];
+    ld.param.u32 %r2, [ft];
+    ld.param.u32 %r3, [split_k_tail];
+    ld.param.u32 %r4, [group_m_shift];
+    mov.u32 %r5, 1;
+    shl.b32 %r5, %r5, %r4;
+
+    mov.u32 %r6, %tid.x;
+    mov.u32 %r7, %ctaid.x;
+    mov.u64 %rd2, smem_red;
+    cvt.u32.u64 %r8, %rd2;
+
+    shr.u32 %r9, %r7, 3;
+    shr.u32 %r10, %r7, 2;
+    and.b32 %r10, %r10, 1;
+    and.b32 %r11, %r7, 3;
+
+    add.u32 %r12, %r2, %r9;
+    shr.u32 %r13, %r0, 8;
+    shr.u32 %r14, %r1, 8;
+    shl.b32 %r15, %r14, %r4;
+    div.u32 %r16, %r12, %r15;
+    rem.u32 %r17, %r12, %r15;
+    shl.b32 %r18, %r16, %r4;
+    sub.u32 %r19, %r13, %r18;
+    min.u32 %r19, %r19, %r5;
+    rem.u32 %r20, %r17, %r19;
+    add.u32 %r20, %r18, %r20;
+    div.u32 %r21, %r17, %r19;
+    and.b32 %r22, %r16, 1;
+    setp.ne.u32 %p0, %r22, 0;
+    sub.u32 %r23, %r14, 1;
+    sub.u32 %r23, %r23, %r21;
+    selp.u32 %r21, %r23, %r21, %p0;
+
+    shl.b32 %r20, %r20, 8;
+    shl.b32 %r22, %r10, 7;
+    add.u32 %r20, %r20, %r22;
+    shl.b32 %r21, %r21, 8;
+    shl.b32 %r22, %r11, 6;
+    add.u32 %r21, %r21, %r22;
+
+    shl.b32 %r23, %r9, 1;
+    add.u32 %r23, %r23, %r10;
+    mul.lo.u32 %r23, %r23, %r3;
+    cvt.u64.u32 %rd3, %r23;
+    shl.b64 %rd3, %rd3, 17;
+    add.u64 %rd3, %rd0, %rd3;
+    shl.b32 %r24, %r11, 15;
+    shl.b32 %r25, %r6, 5;
+    add.u32 %r24, %r24, %r25;
+    cvt.u64.u32 %rd4, %r24;
+    add.u64 %rd3, %rd3, %rd4;
+
+    and.b32 %r26, %r6, 7;
+    shl.b32 %r27, %r6, 7;
+    add.u32 %r27, %r8, %r27;
+
+    griddepcontrol.wait;
+
+    mov.u32 %r28, 0;
+K8_VEC:
+    ld.global.cs.L2::256B.v8.f32 {%ft0, %ft1, %ft2, %ft3, %ft4, %ft5, %ft6, %ft7}, [%rd3];
+    add.u64 %rd5, %rd3, 131072;
+    mov.u32 %r29, 1;
+K8_SK:
+    ld.global.cs.L2::256B.v8.f32 {%fs0, %fs1, %fs2, %fs3, %fs4, %fs5, %fs6, %fs7}, [%rd5];
+    add.f32 %ft0, %ft0, %fs0;
+    add.f32 %ft1, %ft1, %fs1;
+    add.f32 %ft2, %ft2, %fs2;
+    add.f32 %ft3, %ft3, %fs3;
+    add.f32 %ft4, %ft4, %fs4;
+    add.f32 %ft5, %ft5, %fs5;
+    add.f32 %ft6, %ft6, %fs6;
+    add.f32 %ft7, %ft7, %fs7;
+    add.u64 %rd5, %rd5, 131072;
+    add.u32 %r29, %r29, 1;
+    setp.lt.u32 %p1, %r29, %r3;
+    @%p1 bra K8_SK;
+    cvt.rn.f16x2.f32 %rh0, %ft1, %ft0;
+    cvt.rn.f16x2.f32 %rh1, %ft3, %ft2;
+    cvt.rn.f16x2.f32 %rh2, %ft5, %ft4;
+    cvt.rn.f16x2.f32 %rh3, %ft7, %ft6;
+    xor.b32 %r30, %r28, %r26;
+    shl.b32 %r30, %r30, 4;
+    add.u32 %r30, %r27, %r30;
+    st.shared.v4.b32 [%r30], {%rh0, %rh1, %rh2, %rh3};
+    add.u64 %rd3, %rd3, 4096;
+    add.u32 %r28, %r28, 1;
+    setp.lt.u32 %p2, %r28, 8;
+    @%p2 bra K8_VEC;
+
+    bar.sync 0;
+    shr.u32 %r28, %r6, 2;
+    and.b32 %r29, %r6, 3;
+    shl.b32 %r30, %r29, 4;
+    add.u32 %r21, %r21, %r30;
+    add.u32 %r20, %r20, %r28;
+    mul.wide.u32 %rd6, %r20, %r1;
+    cvt.u64.u32 %rd7, %r21;
+    add.u64 %rd6, %rd6, %rd7;
+    shl.b64 %rd6, %rd6, 1;
+    add.u64 %rd6, %rd1, %rd6;
+    cvt.u64.u32 %rd8, %r1;
+    shl.b64 %rd8, %rd8, 6;
+    shl.b32 %r31, %r29, 1;
+    mov.u32 %r32, 0;
+K8_ST:
+    shl.b32 %r33, %r32, 5;
+    add.u32 %r33, %r28, %r33;
+    and.b32 %r26, %r33, 7;
+    shl.b32 %r33, %r33, 7;
+    add.u32 %r33, %r8, %r33;
+    xor.b32 %r24, %r31, %r26;
+    shl.b32 %r24, %r24, 4;
+    add.u32 %r24, %r33, %r24;
+    ld.shared.v4.b32 {%rh0, %rh1, %rh2, %rh3}, [%r24];
+    add.u32 %r25, %r31, 1;
+    xor.b32 %r25, %r25, %r26;
+    shl.b32 %r25, %r25, 4;
+    add.u32 %r25, %r33, %r25;
+    ld.shared.v4.b32 {%rh4, %rh5, %rh6, %rh7}, [%r25];
+    st.global.L1::no_allocate.v8.b32 [%rd6], {%rh0, %rh1, %rh2, %rh3, %rh4, %rh5, %rh6, %rh7};
+    add.u64 %rd6, %rd6, %rd8;
+    add.u32 %r32, %r32, 1;
+    setp.lt.u32 %p3, %r32, 4;
+    @%p3 bra K8_ST;
+    ret;
+}
+.visible .entry omega_gemm_tcgen05_2sm_256x160(
+    .param .u64 ptr_tmap_A,
+    .param .u64 ptr_tmap_B,
+    .param .u64 ptr_tmap_C,
+    .param .u32 M,
+    .param .u32 N,
+    .param .u32 K,
+    .param .u32 group_m_shift
+)
+.reqnctapercluster 2, 1, 1
+{
+    .reg .pred %p<10>;
+    .reg .b16 %h<2>;
+    .reg .u32 %r<56>;
+    .reg .b32 %rh<8>, %bm<4>;
+    .reg .u64 %rd<10>;
+    .reg .b64 %bd<4>;
+    .reg .f32 %ft<32>;
+
+    ld.param.u64 %rd0, [ptr_tmap_A];
+    ld.param.u64 %rd1, [ptr_tmap_B];
+    ld.param.u64 %rd2, [ptr_tmap_C];
+    ld.param.u32 %r0, [M];
+    ld.param.u32 %r1, [N];
+    ld.param.u32 %r2, [K];
+    ld.param.u32 %r49, [group_m_shift];
+    mov.u32 %r50, 1;
+    shl.b32 %r50, %r50, %r49;
+
+    mov.u32 %r3, %tid.x;
+    mov.u32 %r4, %ctaid.x;
+    mov.u32 %r5, %nctaid.x;
+    mov.u32 %r44, %cluster_ctarank;
+    shr.u32 %r4, %r4, 1;
+    shr.u32 %r5, %r5, 1;
+    mov.u64 %rd3, smem2;
+    cvt.u32.u64 %r6, %rd3;
+
+    shr.u32 %r7, %r3, 5;
+    and.b32 %r8, %r3, 31;
+    add.u32 %r9, %r6, 229376;
+
+    setp.eq.u32 %p0, %r3, 0;
+    @!%p0 bra K9_SKIP_MBAR;
+    mbarrier.init.shared::cta.b64 [%r9 + 0], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 8], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 16], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 24], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 32], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 40], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 48], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 56], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 64], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 72], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 80], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 88], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 96], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 104], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 112], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 120], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 128], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 136], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 144], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 152], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 160], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 168], 2;
+    fence.mbarrier_init.release.cluster;
+K9_SKIP_MBAR:
+    setp.eq.u32 %p1, %r7, 0;
+    @!%p1 bra K9_SKIP_ALLOC;
+    add.u32 %r10, %r9, 176;
+    mov.u32 %r11, 512;
+    tcgen05.alloc.cta_group::2.sync.aligned.shared::cta.b32 [%r10], %r11;
+K9_SKIP_ALLOC:
+    barrier.cluster.arrive.aligned;
+    barrier.cluster.wait.aligned;
+    ld.shared.u32 %r12, [%r9 + 176];
+    mapa.shared::cluster.u32 %r45, %r9, 0;
+
+    shr.u32 %r13, %r0, 8;
+    div.u32 %r14, %r1, 160;
+    mul.lo.u32 %r15, %r13, %r14;
+    shr.u32 %r16, %r2, 6;
+
+    setp.eq.u32 %p2, %r7, 4;
+    @%p2 bra K9_TMA;
+    setp.eq.u32 %p3, %r7, 5;
+    @%p3 bra K9_MMA;
+    bra K9_EPI;
+
+K9_TMA:
+    setp.ne.u32 %p4, %r8, 0;
+    @%p4 bra K9_EXIT;
+    mov.u32 %r17, %r4;
+    mov.u32 %r18, 0;
+K9_TMA_TILE:
+    setp.ge.u32 %p4, %r17, %r15;
+    @%p4 bra K9_EXIT;
+    shl.b32 %r19, %r14, %r49;
+    div.u32 %r20, %r17, %r19;
+    rem.u32 %r21, %r17, %r19;
+    shl.b32 %r22, %r20, %r49;
+    sub.u32 %r23, %r13, %r22;
+    min.u32 %r23, %r23, %r50;
+    rem.u32 %r24, %r21, %r23;
+    add.u32 %r24, %r22, %r24;
+    div.u32 %r25, %r21, %r23;
+    and.b32 %r26, %r20, 1;
+    setp.ne.u32 %p5, %r26, 0;
+    sub.u32 %r27, %r14, 1;
+    sub.u32 %r27, %r27, %r25;
+    selp.u32 %r25, %r27, %r25, %p5;
+    shl.b32 %r24, %r24, 8;
+    shl.b32 %r26, %r44, 7;
+    add.u32 %r24, %r24, %r26;
+    mul.lo.u32 %r25, %r25, 160;
+    mul.lo.u32 %r26, %r44, 80;
+    add.u32 %r25, %r25, %r26;
+    mov.u32 %r28, 0;
+K9_TMA_K:
+    and.b32 %r29, %r18, 7;
+    shr.u32 %r30, %r18, 3;
+    and.b32 %r30, %r30, 1;
+    setp.ge.u32 %p5, %r18, 8;
+    @!%p5 bra K9_TMA_ISSUE;
+    shl.b32 %r31, %r29, 3;
+    add.u32 %r31, %r31, 64;
+    add.u32 %r31, %r9, %r31;
+    xor.b32 %r32, %r30, 1;
+K9_TMA_WAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r32;
+    @!%p6 bra K9_TMA_WAIT;
+K9_TMA_ISSUE:
+    shl.b32 %r31, %r29, 3;
+    add.u32 %r31, %r45, %r31;
+    mbarrier.arrive.expect_tx.shared::cluster.b64 _, [%r31], 26624;
+    mul.lo.u32 %r33, %r29, 26624;
+    add.u32 %r33, %r6, %r33;
+    shl.b32 %r34, %r28, 6;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r33], [%rd0, {%r34, %r24}], [%r31];
+    add.u32 %r35, %r33, 16384;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r25, %r34}], [%r31];
+    add.u32 %r35, %r35, 2048;
+    add.u32 %r36, %r25, 16;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r36, %r34}], [%r31];
+    add.u32 %r35, %r35, 2048;
+    add.u32 %r36, %r25, 32;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r36, %r34}], [%r31];
+    add.u32 %r35, %r35, 2048;
+    add.u32 %r36, %r25, 48;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r36, %r34}], [%r31];
+    add.u32 %r35, %r35, 2048;
+    add.u32 %r36, %r25, 64;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r36, %r34}], [%r31];
+    add.u32 %r18, %r18, 1;
+    add.u32 %r28, %r28, 1;
+    setp.lt.u32 %p5, %r28, %r16;
+    @%p5 bra K9_TMA_K;
+    add.u32 %r17, %r17, %r5;
+    bra K9_TMA_TILE;
+
+K9_MMA:
+    setp.ne.u32 %p4, %r44, 0;
+    @%p4 bra K9_EXIT;
+    setp.ne.u32 %p4, %r8, 0;
+    @%p4 bra K9_EXIT;
+    mov.u32 %r17, %r4;
+    mov.u32 %r18, 0;
+    mov.u32 %r19, 0;
+    mov.u32 %r22, 0;
+    mov.u32 %r23, 0;
+    mov.b32 %bm0, 0x10290010;
+    mov.b16 %h0, 3;
+    mov.u32 %r21, 0;
+    mov.u64 %rd4, 0x4000404000010000;
+    mov.u64 %rd5, 0xC000401000800000;
+K9_MMA_TILE:
+    setp.ge.u32 %p4, %r17, %r15;
+    @%p4 bra K9_EXIT;
+    setp.ge.u32 %p5, %r19, 3;
+    @!%p5 bra K9_MMA_TBUF_OK;
+    shl.b32 %r24, %r22, 3;
+    add.u32 %r24, %r24, 152;
+    add.u32 %r24, %r9, %r24;
+    xor.b32 %r25, %r23, 1;
+K9_MMA_TWAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r24], %r25;
+    @!%p6 bra K9_MMA_TWAIT;
+K9_MMA_TBUF_OK:
+    mul.lo.u32 %r26, %r22, 160;
+    add.u32 %r26, %r12, %r26;
+    mov.b32 %bm2, %r26;
+    mov.u32 %r28, 0;
+K9_MMA_K:
+    and.b32 %r29, %r18, 7;
+    shr.u32 %r30, %r18, 3;
+    and.b32 %r30, %r30, 1;
+    shl.b32 %r31, %r29, 3;
+    add.u32 %r31, %r9, %r31;
+K9_MMA_ABWAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r30;
+    @!%p6 bra K9_MMA_ABWAIT;
+    mul.lo.u32 %r33, %r29, 26624;
+    add.u32 %r33, %r6, %r33;
+    shr.u32 %r34, %r33, 4;
+    cvt.u64.u32 %rd6, %r34;
+    or.b64 %rd6, %rd6, %rd4;
+    add.u32 %r35, %r33, 16384;
+    shr.u32 %r35, %r35, 4;
+    cvt.u64.u32 %rd7, %r35;
+    or.b64 %rd7, %rd7, %rd5;
+    setp.ne.u32 %p7, %r28, 0;
+    setp.eq.u32 %p8, %r21, 0;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p7;
+    add.u64 %rd6, %rd6, 2;
+    add.u64 %rd7, %rd7, 32;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p8;
+    add.u64 %rd6, %rd6, 2;
+    add.u64 %rd7, %rd7, 32;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p8;
+    add.u64 %rd6, %rd6, 2;
+    add.u64 %rd7, %rd7, 32;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p8;
+    add.u32 %r31, %r31, 64;
+    tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.multicast::cluster.b64 [%r31], %h0;
+    add.u32 %r18, %r18, 1;
+    add.u32 %r28, %r28, 1;
+    setp.lt.u32 %p5, %r28, %r16;
+    @%p5 bra K9_MMA_K;
+    shl.b32 %r31, %r22, 3;
+    add.u32 %r31, %r31, 128;
+    add.u32 %r31, %r9, %r31;
+    tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.multicast::cluster.b64 [%r31], %h0;
+    add.u32 %r19, %r19, 1;
+    add.u32 %r22, %r22, 1;
+    setp.eq.u32 %p5, %r22, 3;
+    selp.u32 %r22, 0, %r22, %p5;
+    @%p5 xor.b32 %r23, %r23, 1;
+    add.u32 %r17, %r17, %r5;
+    bra K9_MMA_TILE;
+
+K9_EPI:
+    mov.u32 %r17, %r4;
+    mov.u32 %r48, 0;
+    mov.u32 %r51, 0;
+    mov.u32 %r46, 0;
+    shl.b32 %r36, %r7, 5;
+    add.u32 %r36, %r36, %r8;
+    shl.b32 %r37, %r7, 21;
+    add.u32 %r37, %r12, %r37;
+    shr.u32 %r47, %r36, 1;
+    and.b32 %r47, %r47, 3;
+    shl.b32 %r43, %r36, 6;
+    add.u32 %r43, %r43, 212992;
+    add.u32 %r43, %r6, %r43;
+    setp.eq.u32 %p9, %r3, 0;
+K9_EPI_TILE:
+    setp.ge.u32 %p4, %r17, %r15;
+    @%p4 bra K9_EPI_DRAIN;
+    shl.b32 %r19, %r14, %r49;
+    div.u32 %r20, %r17, %r19;
+    rem.u32 %r21, %r17, %r19;
+    shl.b32 %r22, %r20, %r49;
+    sub.u32 %r23, %r13, %r22;
+    min.u32 %r23, %r23, %r50;
+    rem.u32 %r24, %r21, %r23;
+    add.u32 %r24, %r22, %r24;
+    div.u32 %r25, %r21, %r23;
+    and.b32 %r26, %r20, 1;
+    setp.ne.u32 %p5, %r26, 0;
+    sub.u32 %r27, %r14, 1;
+    sub.u32 %r27, %r27, %r25;
+    selp.u32 %r25, %r27, %r25, %p5;
+    shl.b32 %r24, %r24, 8;
+    shl.b32 %r26, %r44, 7;
+    add.u32 %r24, %r24, %r26;
+    mul.lo.u32 %r25, %r25, 160;
+    shl.b32 %r31, %r48, 3;
+    add.u32 %r31, %r31, 128;
+    add.u32 %r31, %r9, %r31;
+K9_EPI_WAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r51;
+    @!%p6 bra K9_EPI_WAIT;
+    tcgen05.fence::after_thread_sync;
+    mul.lo.u32 %r39, %r48, 160;
+    add.u32 %r39, %r37, %r39;
+    mov.u32 %r40, 0;
+K9_EPI_CHUNK:
+    @%p9 cp.async.bulk.wait_group.read 1;
+    bar.sync 1, 128;
+    and.b32 %r41, %r46, 1;
+    shl.b32 %r41, %r41, 13;
+    add.u32 %r42, %r43, %r41;
+    tcgen05.ld.sync.aligned.32x32b.x32.b32 {%ft0, %ft1, %ft2, %ft3, %ft4, %ft5, %ft6, %ft7, %ft8, %ft9, %ft10, %ft11, %ft12, %ft13, %ft14, %ft15, %ft16, %ft17, %ft18, %ft19, %ft20, %ft21, %ft22, %ft23, %ft24, %ft25, %ft26, %ft27, %ft28, %ft29, %ft30, %ft31}, [%r39];
+    tcgen05.wait::ld.sync.aligned;
+    cvt.rn.f16x2.f32 %rh0, %ft1, %ft0;
+    cvt.rn.f16x2.f32 %rh1, %ft3, %ft2;
+    cvt.rn.f16x2.f32 %rh2, %ft5, %ft4;
+    cvt.rn.f16x2.f32 %rh3, %ft7, %ft6;
+    cvt.rn.f16x2.f32 %rh4, %ft9, %ft8;
+    cvt.rn.f16x2.f32 %rh5, %ft11, %ft10;
+    cvt.rn.f16x2.f32 %rh6, %ft13, %ft12;
+    cvt.rn.f16x2.f32 %rh7, %ft15, %ft14;
+    xor.b32 %r34, %r47, 0;
+    shl.b32 %r34, %r34, 4;
+    add.u32 %r34, %r42, %r34;
+    st.shared.v4.b32 [%r34], {%rh0, %rh1, %rh2, %rh3};
+    xor.b32 %r34, %r47, 1;
+    shl.b32 %r34, %r34, 4;
+    add.u32 %r34, %r42, %r34;
+    st.shared.v4.b32 [%r34], {%rh4, %rh5, %rh6, %rh7};
+    cvt.rn.f16x2.f32 %rh0, %ft17, %ft16;
+    cvt.rn.f16x2.f32 %rh1, %ft19, %ft18;
+    cvt.rn.f16x2.f32 %rh2, %ft21, %ft20;
+    cvt.rn.f16x2.f32 %rh3, %ft23, %ft22;
+    cvt.rn.f16x2.f32 %rh4, %ft25, %ft24;
+    cvt.rn.f16x2.f32 %rh5, %ft27, %ft26;
+    cvt.rn.f16x2.f32 %rh6, %ft29, %ft28;
+    cvt.rn.f16x2.f32 %rh7, %ft31, %ft30;
+    xor.b32 %r34, %r47, 2;
+    shl.b32 %r34, %r34, 4;
+    add.u32 %r34, %r42, %r34;
+    st.shared.v4.b32 [%r34], {%rh0, %rh1, %rh2, %rh3};
+    xor.b32 %r34, %r47, 3;
+    shl.b32 %r34, %r34, 4;
+    add.u32 %r34, %r42, %r34;
+    st.shared.v4.b32 [%r34], {%rh4, %rh5, %rh6, %rh7};
+    add.u32 %r39, %r39, 32;
+    fence.proxy.async.shared::cta;
+    tcgen05.fence::before_thread_sync;
+    bar.sync 1, 128;
+    @!%p9 bra K9_EPI_NOS;
+    add.u32 %r33, %r6, 212992;
+    add.u32 %r33, %r33, %r41;
+    shl.b32 %r34, %r40, 5;
+    add.u32 %r34, %r25, %r34;
+    cp.async.bulk.tensor.2d.global.shared::cta.bulk_group [%rd2, {%r34, %r24}], [%r33];
+    cp.async.bulk.commit_group;
+K9_EPI_NOS:
+    add.u32 %r46, %r46, 1;
+    add.u32 %r40, %r40, 1;
+    setp.lt.u32 %p5, %r40, 5;
+    @%p5 bra K9_EPI_CHUNK;
+    @!%p9 bra K9_EPI_NOREL;
+    shl.b32 %r31, %r48, 3;
+    add.u32 %r31, %r31, 152;
+    add.u32 %r31, %r45, %r31;
+    mbarrier.arrive.shared::cluster.b64 _, [%r31];
+K9_EPI_NOREL:
+    add.u32 %r48, %r48, 1;
+    setp.eq.u32 %p5, %r48, 3;
+    selp.u32 %r48, 0, %r48, %p5;
+    @%p5 xor.b32 %r51, %r51, 1;
+    add.u32 %r17, %r17, %r5;
+    bra K9_EPI_TILE;
+
+K9_EPI_DRAIN:
+    @%p9 cp.async.bulk.wait_group 0;
+K9_EXIT:
+    barrier.cluster.arrive.aligned;
+    barrier.cluster.wait.aligned;
+    @!%p1 bra K9_DONE;
+    tcgen05.relinquish_alloc_permit.cta_group::2.sync.aligned;
+    mov.u32 %r11, 512;
+    tcgen05.dealloc.cta_group::2.sync.aligned.b32 %r12, %r11;
+K9_DONE:
+    ret;
+}
+.visible .entry omega_gemm_tcgen05_2sm_256x192(
+    .param .u64 ptr_tmap_A,
+    .param .u64 ptr_tmap_B,
+    .param .u64 ptr_tmap_C,
+    .param .u32 M,
+    .param .u32 N,
+    .param .u32 K,
+    .param .u32 group_m_shift
+)
+.reqnctapercluster 2, 1, 1
+{
+    .reg .pred %p<10>;
+    .reg .b16 %h<2>;
+    .reg .u32 %r<56>;
+    .reg .b32 %rh<8>, %bm<4>;
+    .reg .u64 %rd<10>;
+    .reg .b64 %bd<4>;
+    .reg .f32 %ft<32>;
+
+    ld.param.u64 %rd0, [ptr_tmap_A];
+    ld.param.u64 %rd1, [ptr_tmap_B];
+    ld.param.u64 %rd2, [ptr_tmap_C];
+    ld.param.u32 %r0, [M];
+    ld.param.u32 %r1, [N];
+    ld.param.u32 %r2, [K];
+    ld.param.u32 %r49, [group_m_shift];
+    mov.u32 %r50, 1;
+    shl.b32 %r50, %r50, %r49;
+
+    mov.u32 %r3, %tid.x;
+    mov.u32 %r4, %ctaid.x;
+    mov.u32 %r5, %nctaid.x;
+    mov.u32 %r44, %cluster_ctarank;
+    shr.u32 %r4, %r4, 1;
+    shr.u32 %r5, %r5, 1;
+    mov.u64 %rd3, smem2;
+    cvt.u32.u64 %r6, %rd3;
+
+    shr.u32 %r7, %r3, 5;
+    and.b32 %r8, %r3, 31;
+    add.u32 %r9, %r6, 217088;
+
+    setp.eq.u32 %p0, %r3, 0;
+    @!%p0 bra K10_SKIP_MBAR;
+    mbarrier.init.shared::cta.b64 [%r9 + 0], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 8], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 16], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 24], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 32], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 40], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 48], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 56], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 64], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 72], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 80], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 88], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 96], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 104], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 112], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 120], 1;
+    mbarrier.init.shared::cta.b64 [%r9 + 128], 2;
+    mbarrier.init.shared::cta.b64 [%r9 + 136], 2;
+    fence.mbarrier_init.release.cluster;
+K10_SKIP_MBAR:
+    setp.eq.u32 %p1, %r7, 0;
+    @!%p1 bra K10_SKIP_ALLOC;
+    add.u32 %r10, %r9, 144;
+    mov.u32 %r11, 512;
+    tcgen05.alloc.cta_group::2.sync.aligned.shared::cta.b32 [%r10], %r11;
+K10_SKIP_ALLOC:
+    barrier.cluster.arrive.aligned;
+    barrier.cluster.wait.aligned;
+    ld.shared.u32 %r12, [%r9 + 144];
+    mapa.shared::cluster.u32 %r45, %r9, 0;
+
+    shr.u32 %r13, %r0, 8;
+    add.u32 %r14, %r1, 191;
+    div.u32 %r14, %r14, 192;
+    mul.lo.u32 %r15, %r13, %r14;
+    shr.u32 %r16, %r2, 6;
+
+    setp.eq.u32 %p2, %r7, 4;
+    @%p2 bra K10_TMA;
+    setp.eq.u32 %p3, %r7, 5;
+    @%p3 bra K10_MMA;
+    bra K10_EPI;
+
+K10_TMA:
+    setp.ne.u32 %p4, %r8, 0;
+    @%p4 bra K10_EXIT;
+    mov.u32 %r17, %r4;
+    mov.u32 %r18, 0;
+    mov.u32 %r29, 0;
+    mov.u32 %r30, 0;
+K10_TMA_TILE:
+    setp.ge.u32 %p4, %r17, %r15;
+    @%p4 bra K10_EXIT;
+    shl.b32 %r19, %r14, %r49;
+    div.u32 %r20, %r17, %r19;
+    rem.u32 %r21, %r17, %r19;
+    shl.b32 %r22, %r20, %r49;
+    sub.u32 %r23, %r13, %r22;
+    min.u32 %r23, %r23, %r50;
+    rem.u32 %r24, %r21, %r23;
+    add.u32 %r24, %r22, %r24;
+    div.u32 %r25, %r21, %r23;
+    and.b32 %r26, %r20, 1;
+    setp.ne.u32 %p5, %r26, 0;
+    sub.u32 %r27, %r14, 1;
+    sub.u32 %r27, %r27, %r25;
+    selp.u32 %r25, %r27, %r25, %p5;
+    shl.b32 %r24, %r24, 8;
+    shl.b32 %r26, %r44, 7;
+    add.u32 %r24, %r24, %r26;
+    mul.lo.u32 %r25, %r25, 192;
+    mul.lo.u32 %r26, %r44, 96;
+    add.u32 %r25, %r25, %r26;
+    mov.u32 %r28, 0;
+K10_TMA_K:
+    setp.ge.u32 %p5, %r18, 7;
+    @!%p5 bra K10_TMA_ISSUE;
+    shl.b32 %r31, %r29, 3;
+    add.u32 %r31, %r31, 56;
+    add.u32 %r31, %r9, %r31;
+    xor.b32 %r32, %r30, 1;
+K10_TMA_WAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r32;
+    @!%p6 bra K10_TMA_WAIT;
+K10_TMA_ISSUE:
+    shl.b32 %r31, %r29, 3;
+    add.u32 %r31, %r45, %r31;
+    mbarrier.arrive.expect_tx.shared::cluster.b64 _, [%r31], 28672;
+    mul.lo.u32 %r33, %r29, 28672;
+    add.u32 %r33, %r6, %r33;
+    shl.b32 %r34, %r28, 6;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r33], [%rd0, {%r34, %r24}], [%r31];
+    add.u32 %r35, %r33, 16384;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r25, %r34}], [%r31];
+    add.u32 %r35, %r35, 4096;
+    add.u32 %r36, %r25, 32;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r36, %r34}], [%r31];
+    add.u32 %r35, %r35, 4096;
+    add.u32 %r36, %r25, 64;
+    cp.async.bulk.tensor.2d.cta_group::2.shared::cluster.global.mbarrier::complete_tx::bytes [%r35], [%rd1, {%r36, %r34}], [%r31];
+    add.u32 %r18, %r18, 1;
+    add.u32 %r29, %r29, 1;
+    setp.eq.u32 %p5, %r29, 7;
+    selp.u32 %r29, 0, %r29, %p5;
+    @%p5 xor.b32 %r30, %r30, 1;
+    add.u32 %r28, %r28, 1;
+    setp.lt.u32 %p5, %r28, %r16;
+    @%p5 bra K10_TMA_K;
+    add.u32 %r17, %r17, %r5;
+    bra K10_TMA_TILE;
+
+K10_MMA:
+    setp.ne.u32 %p4, %r44, 0;
+    @%p4 bra K10_EXIT;
+    setp.ne.u32 %p4, %r8, 0;
+    @%p4 bra K10_EXIT;
+    mov.u32 %r17, %r4;
+    mov.u32 %r29, 0;
+    mov.u32 %r30, 0;
+    mov.u32 %r19, 0;
+    mov.b32 %bm0, 0x10310010;
+    mov.b16 %h0, 3;
+    mov.u32 %r21, 0;
+    mov.u64 %rd4, 0x4000404000010000;
+    mov.u64 %rd5, 0x8000402001000000;
+K10_MMA_TILE:
+    setp.ge.u32 %p4, %r17, %r15;
+    @%p4 bra K10_EXIT;
+    and.b32 %r22, %r19, 1;
+    shr.u32 %r23, %r19, 1;
+    and.b32 %r23, %r23, 1;
+    setp.ge.u32 %p5, %r19, 2;
+    @!%p5 bra K10_MMA_TBUF_OK;
+    shl.b32 %r24, %r22, 3;
+    add.u32 %r24, %r24, 128;
+    add.u32 %r24, %r9, %r24;
+    xor.b32 %r25, %r23, 1;
+K10_MMA_TWAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r24], %r25;
+    @!%p6 bra K10_MMA_TWAIT;
+K10_MMA_TBUF_OK:
+    mul.lo.u32 %r26, %r22, 192;
+    add.u32 %r26, %r12, %r26;
+    mov.b32 %bm2, %r26;
+    mov.u32 %r28, 0;
+K10_MMA_K:
+    shl.b32 %r31, %r29, 3;
+    add.u32 %r31, %r9, %r31;
+K10_MMA_ABWAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r30;
+    @!%p6 bra K10_MMA_ABWAIT;
+    mul.lo.u32 %r33, %r29, 28672;
+    add.u32 %r33, %r6, %r33;
+    shr.u32 %r34, %r33, 4;
+    cvt.u64.u32 %rd6, %r34;
+    or.b64 %rd6, %rd6, %rd4;
+    add.u32 %r35, %r33, 16384;
+    shr.u32 %r35, %r35, 4;
+    cvt.u64.u32 %rd7, %r35;
+    or.b64 %rd7, %rd7, %rd5;
+    setp.ne.u32 %p7, %r28, 0;
+    setp.eq.u32 %p8, %r21, 0;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p7;
+    add.u64 %rd6, %rd6, 2;
+    add.u64 %rd7, %rd7, 64;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p8;
+    add.u64 %rd6, %rd6, 2;
+    add.u64 %rd7, %rd7, 64;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p8;
+    add.u64 %rd6, %rd6, 2;
+    add.u64 %rd7, %rd7, 64;
+    mov.b64 %bd0, %rd6;
+    mov.b64 %bd1, %rd7;
+    tcgen05.mma.cta_group::2.kind::f16 [%bm2], %bd0, %bd1, %bm0, %p8;
+    add.u32 %r31, %r31, 56;
+    tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.multicast::cluster.b64 [%r31], %h0;
+    add.u32 %r29, %r29, 1;
+    setp.eq.u32 %p5, %r29, 7;
+    selp.u32 %r29, 0, %r29, %p5;
+    @%p5 xor.b32 %r30, %r30, 1;
+    add.u32 %r28, %r28, 1;
+    setp.lt.u32 %p5, %r28, %r16;
+    @%p5 bra K10_MMA_K;
+    shl.b32 %r31, %r22, 3;
+    add.u32 %r31, %r31, 112;
+    add.u32 %r31, %r9, %r31;
+    tcgen05.commit.cta_group::2.mbarrier::arrive::one.shared::cluster.multicast::cluster.b64 [%r31], %h0;
+    add.u32 %r19, %r19, 1;
+    add.u32 %r17, %r17, %r5;
+    bra K10_MMA_TILE;
+
+K10_EPI:
+    mov.u32 %r17, %r4;
+    mov.u32 %r38, 0;
+    mov.u32 %r46, 0;
+    shl.b32 %r36, %r7, 5;
+    add.u32 %r36, %r36, %r8;
+    shl.b32 %r37, %r7, 21;
+    add.u32 %r37, %r12, %r37;
+    shr.u32 %r47, %r36, 1;
+    and.b32 %r47, %r47, 3;
+    shl.b32 %r43, %r36, 6;
+    add.u32 %r43, %r43, 200704;
+    add.u32 %r43, %r6, %r43;
+    setp.eq.u32 %p9, %r3, 0;
+K10_EPI_TILE:
+    setp.ge.u32 %p4, %r17, %r15;
+    @%p4 bra K10_EPI_DRAIN;
+    shl.b32 %r19, %r14, %r49;
+    div.u32 %r20, %r17, %r19;
+    rem.u32 %r21, %r17, %r19;
+    shl.b32 %r22, %r20, %r49;
+    sub.u32 %r23, %r13, %r22;
+    min.u32 %r23, %r23, %r50;
+    rem.u32 %r24, %r21, %r23;
+    add.u32 %r24, %r22, %r24;
+    div.u32 %r25, %r21, %r23;
+    and.b32 %r26, %r20, 1;
+    setp.ne.u32 %p5, %r26, 0;
+    sub.u32 %r27, %r14, 1;
+    sub.u32 %r27, %r27, %r25;
+    selp.u32 %r25, %r27, %r25, %p5;
+    shl.b32 %r24, %r24, 8;
+    shl.b32 %r26, %r44, 7;
+    add.u32 %r24, %r24, %r26;
+    mul.lo.u32 %r25, %r25, 192;
+    and.b32 %r22, %r38, 1;
+    shr.u32 %r23, %r38, 1;
+    and.b32 %r23, %r23, 1;
+    shl.b32 %r31, %r22, 3;
+    add.u32 %r31, %r31, 112;
+    add.u32 %r31, %r9, %r31;
+K10_EPI_WAIT:
+    mbarrier.try_wait.parity.shared::cta.b64 %p6, [%r31], %r23;
+    @!%p6 bra K10_EPI_WAIT;
+    tcgen05.fence::after_thread_sync;
+    mul.lo.u32 %r39, %r22, 192;
+    add.u32 %r39, %r37, %r39;
+    mov.u32 %r40, 0;
+K10_EPI_CHUNK:
+    shl.b32 %r34, %r40, 5;
+    add.u32 %r34, %r25, %r34;
+    setp.ge.u32 %p5, %r34, %r1;
+    @%p5 bra K10_EPI_CHUNK_DONE;
+    @%p9 cp.async.bulk.wait_group.read 1;
+    bar.sync 1, 128;
+    and.b32 %r41, %r46, 1;
+    shl.b32 %r41, %r41, 13;
+    add.u32 %r42, %r43, %r41;
+    tcgen05.ld.sync.aligned.32x32b.x32.b32 {%ft0, %ft1, %ft2, %ft3, %ft4, %ft5, %ft6, %ft7, %ft8, %ft9, %ft10, %ft11, %ft12, %ft13, %ft14, %ft15, %ft16, %ft17, %ft18, %ft19, %ft20, %ft21, %ft22, %ft23, %ft24, %ft25, %ft26, %ft27, %ft28, %ft29, %ft30, %ft31}, [%r39];
+    tcgen05.wait::ld.sync.aligned;
+    cvt.rn.f16x2.f32 %rh0, %ft1, %ft0;
+    cvt.rn.f16x2.f32 %rh1, %ft3, %ft2;
+    cvt.rn.f16x2.f32 %rh2, %ft5, %ft4;
+    cvt.rn.f16x2.f32 %rh3, %ft7, %ft6;
+    cvt.rn.f16x2.f32 %rh4, %ft9, %ft8;
+    cvt.rn.f16x2.f32 %rh5, %ft11, %ft10;
+    cvt.rn.f16x2.f32 %rh6, %ft13, %ft12;
+    cvt.rn.f16x2.f32 %rh7, %ft15, %ft14;
+    xor.b32 %r33, %r47, 0;
+    shl.b32 %r33, %r33, 4;
+    add.u32 %r33, %r42, %r33;
+    st.shared.v4.b32 [%r33], {%rh0, %rh1, %rh2, %rh3};
+    xor.b32 %r33, %r47, 1;
+    shl.b32 %r33, %r33, 4;
+    add.u32 %r33, %r42, %r33;
+    st.shared.v4.b32 [%r33], {%rh4, %rh5, %rh6, %rh7};
+    cvt.rn.f16x2.f32 %rh0, %ft17, %ft16;
+    cvt.rn.f16x2.f32 %rh1, %ft19, %ft18;
+    cvt.rn.f16x2.f32 %rh2, %ft21, %ft20;
+    cvt.rn.f16x2.f32 %rh3, %ft23, %ft22;
+    cvt.rn.f16x2.f32 %rh4, %ft25, %ft24;
+    cvt.rn.f16x2.f32 %rh5, %ft27, %ft26;
+    cvt.rn.f16x2.f32 %rh6, %ft29, %ft28;
+    cvt.rn.f16x2.f32 %rh7, %ft31, %ft30;
+    xor.b32 %r33, %r47, 2;
+    shl.b32 %r33, %r33, 4;
+    add.u32 %r33, %r42, %r33;
+    st.shared.v4.b32 [%r33], {%rh0, %rh1, %rh2, %rh3};
+    xor.b32 %r33, %r47, 3;
+    shl.b32 %r33, %r33, 4;
+    add.u32 %r33, %r42, %r33;
+    st.shared.v4.b32 [%r33], {%rh4, %rh5, %rh6, %rh7};
+    add.u32 %r39, %r39, 32;
+    fence.proxy.async.shared::cta;
+    tcgen05.fence::before_thread_sync;
+    bar.sync 1, 128;
+    @!%p9 bra K10_EPI_NOS;
+    add.u32 %r33, %r6, 200704;
+    add.u32 %r33, %r33, %r41;
+    cp.async.bulk.tensor.2d.global.shared::cta.bulk_group [%rd2, {%r34, %r24}], [%r33];
+    cp.async.bulk.commit_group;
+K10_EPI_NOS:
+    add.u32 %r46, %r46, 1;
+    add.u32 %r40, %r40, 1;
+    setp.lt.u32 %p5, %r40, 6;
+    @%p5 bra K10_EPI_CHUNK;
+K10_EPI_CHUNK_DONE:
+    @!%p9 bra K10_EPI_NOREL;
+    shl.b32 %r31, %r22, 3;
+    add.u32 %r31, %r31, 128;
+    add.u32 %r31, %r45, %r31;
+    mbarrier.arrive.shared::cluster.b64 _, [%r31];
+K10_EPI_NOREL:
+    add.u32 %r38, %r38, 1;
+    add.u32 %r17, %r17, %r5;
+    bra K10_EPI_TILE;
+
+K10_EPI_DRAIN:
+    @%p9 cp.async.bulk.wait_group 0;
+K10_EXIT:
+    barrier.cluster.arrive.aligned;
+    barrier.cluster.wait.aligned;
+    @!%p1 bra K10_DONE;
+    tcgen05.relinquish_alloc_permit.cta_group::2.sync.aligned;
+    mov.u32 %r11, 512;
+    tcgen05.dealloc.cta_group::2.sync.aligned.b32 %r12, %r11;
+K10_DONE:
     ret;
 }
 '''
@@ -3662,13 +5039,15 @@ _CU_FUNC_ATTR_MAX_DYNAMIC_SMEM = 8
 _LARGE_SMEM_BYTES = 98304
 _TC5_SMEM_BYTES = 197632
 _TC5_2SM_SMEM_BYTES = 229632
+_TC5_2SM_192_SMEM_BYTES = 217344
 _CU_LAUNCH_ATTR_CLUSTER_DIM = 4
+_CU_LAUNCH_ATTR_PDL = 6
 
 class _CUclusterDim(ctypes.Structure):
     _fields_ = [('x', ctypes.c_uint), ('y', ctypes.c_uint), ('z', ctypes.c_uint)]
 
 class _CUlaunchAttrVal(ctypes.Union):
-    _fields_ = [('pad', ctypes.c_char * 64), ('clusterDim', _CUclusterDim)]
+    _fields_ = [('pad', ctypes.c_char * 64), ('clusterDim', _CUclusterDim), ('pdl_ok', ctypes.c_int)]
 
 class _CUlaunchAttr(ctypes.Structure):
     _fields_ = [('id', ctypes.c_int), ('pad', ctypes.c_char * 4), ('value', _CUlaunchAttrVal)]
@@ -3719,6 +5098,9 @@ if hasattr(_cu, 'cuTensorMapEncodeTiled'):
 _MOD_CACHE = {}
 _TMAP_CACHE = {}
 _TMAP3_CACHE = {}
+_TMAP3_L256_CACHE = {}
+_TMAP3_160_CACHE = {}
+_TMAP3_192_CACHE = {}
 
 _pA = ctypes.c_uint64(0)
 _pB = ctypes.c_uint64(0)
@@ -3730,11 +5112,29 @@ _uN = ctypes.c_uint32(0)
 _uK = ctypes.c_uint32(0)
 _uSK = ctypes.c_uint32(1)
 _uGM = ctypes.c_uint32(_GM_SHIFT)
+_uFT = ctypes.c_uint32(0)
 
 _ARGS_SMALL = (ctypes.c_void_p * 9)(
     ctypes.addressof(_pA), ctypes.addressof(_pB), ctypes.addressof(_pC),
     ctypes.addressof(_pW), ctypes.addressof(_pT),
     ctypes.addressof(_uM), ctypes.addressof(_uN), ctypes.addressof(_uK), ctypes.addressof(_uSK),
+)
+_ARGS_2SM = (ctypes.c_void_p * 10)(
+    ctypes.addressof(_pA), ctypes.addressof(_pB), ctypes.addressof(_pC),
+    ctypes.addressof(_pW), ctypes.addressof(_pT),
+    ctypes.addressof(_uM), ctypes.addressof(_uN), ctypes.addressof(_uK), ctypes.addressof(_uSK),
+    ctypes.addressof(_uGM),
+)
+_ARGS_2SM_V2 = (ctypes.c_void_p * 9)(
+    ctypes.addressof(_pA), ctypes.addressof(_pB), ctypes.addressof(_pC),
+    ctypes.addressof(_pW),
+    ctypes.addressof(_uM), ctypes.addressof(_uN), ctypes.addressof(_uK), ctypes.addressof(_uSK),
+    ctypes.addressof(_uGM),
+)
+_ARGS_REDUCE = (ctypes.c_void_p * 7)(
+    ctypes.addressof(_pW), ctypes.addressof(_pC),
+    ctypes.addressof(_uM), ctypes.addressof(_uN), ctypes.addressof(_uFT),
+    ctypes.addressof(_uSK), ctypes.addressof(_uGM),
 )
 _ARGS_LARGE = (ctypes.c_void_p * 6)(
     ctypes.addressof(_pA), ctypes.addressof(_pB), ctypes.addressof(_pC),
@@ -3761,6 +5161,31 @@ _CFG_2SM.sharedMemBytes = _TC5_2SM_SMEM_BYTES
 _CFG_2SM.hQ = None
 _CFG_2SM.attrs = ctypes.pointer(_ATTR_2SM)
 _CFG_2SM.numAttrs = 1
+
+_CFG_2SM_192 = _CUlaunchCfg()
+_CFG_2SM_192.gridDimY = 1
+_CFG_2SM_192.gridDimZ = 1
+_CFG_2SM_192.blockDimX = 192
+_CFG_2SM_192.blockDimY = 1
+_CFG_2SM_192.blockDimZ = 1
+_CFG_2SM_192.sharedMemBytes = _TC5_2SM_192_SMEM_BYTES
+_CFG_2SM_192.hQ = None
+_CFG_2SM_192.attrs = ctypes.pointer(_ATTR_2SM)
+_CFG_2SM_192.numAttrs = 1
+
+_ATTR_PDL = _CUlaunchAttr()
+_ATTR_PDL.id = _CU_LAUNCH_ATTR_PDL
+_ATTR_PDL.value.pdl_ok = 1
+_CFG_PDL = _CUlaunchCfg()
+_CFG_PDL.gridDimY = 1
+_CFG_PDL.gridDimZ = 1
+_CFG_PDL.blockDimX = 128
+_CFG_PDL.blockDimY = 1
+_CFG_PDL.blockDimZ = 1
+_CFG_PDL.sharedMemBytes = 0
+_CFG_PDL.hQ = None
+_CFG_PDL.attrs = ctypes.pointer(_ATTR_PDL)
+_CFG_PDL.numAttrs = 1
 
 def _load_ptx_mod(ptx_bytes: bytes):
     mod = ctypes.c_void_p()
@@ -3799,6 +5224,10 @@ def _get_kernels(dev_idx: int):
     fn_tc5 = None
     fn_tc5_2sm = None
     fn_tc5_2sm_128 = None
+    fn_tc5_2sm_v2 = None
+    fn_sk_red = None
+    fn_tc5_2sm_160 = None
+    fn_tc5_2sm_192 = None
     if use_sm100 and hasattr(_cu, 'cuTensorMapEncodeTiled'):
         f5 = ctypes.c_void_p()
         rc = _cu.cuModuleGetFunction(ctypes.byref(f5), mod, b'omega_gemm_tcgen05_1sm')
@@ -3825,13 +5254,42 @@ def _get_kernels(dev_idx: int):
             if rc != 0:
                 raise RuntimeError(f'cuFuncSetAttribute(tc5_2sm_128) rc={rc}')
             fn_tc5_2sm_128 = f52_128
+            f52_v2 = ctypes.c_void_p()
+            rc = _cu.cuModuleGetFunction(ctypes.byref(f52_v2), mod, b'omega_gemm_tcgen05_2sm_v2')
+            if rc != 0:
+                raise RuntimeError(f'cuModuleGetFunction(tc5_2sm_v2) rc={rc}')
+            rc = _cu.cuFuncSetAttribute(f52_v2, _CU_FUNC_ATTR_MAX_DYNAMIC_SMEM, _TC5_2SM_SMEM_BYTES)
+            if rc != 0:
+                raise RuntimeError(f'cuFuncSetAttribute(tc5_2sm_v2) rc={rc}')
+            fn_tc5_2sm_v2 = f52_v2
+            f_red = ctypes.c_void_p()
+            rc = _cu.cuModuleGetFunction(ctypes.byref(f_red), mod, b'omega_gemm_splitk_reduce')
+            if rc != 0:
+                raise RuntimeError(f'cuModuleGetFunction(splitk_reduce) rc={rc}')
+            fn_sk_red = f_red
+            f52_160 = ctypes.c_void_p()
+            rc = _cu.cuModuleGetFunction(ctypes.byref(f52_160), mod, b'omega_gemm_tcgen05_2sm_256x160')
+            if rc != 0:
+                raise RuntimeError(f'cuModuleGetFunction(tc5_2sm_160) rc={rc}')
+            rc = _cu.cuFuncSetAttribute(f52_160, _CU_FUNC_ATTR_MAX_DYNAMIC_SMEM, _TC5_2SM_SMEM_BYTES)
+            if rc != 0:
+                raise RuntimeError(f'cuFuncSetAttribute(tc5_2sm_160) rc={rc}')
+            fn_tc5_2sm_160 = f52_160
+            f52_192 = ctypes.c_void_p()
+            rc = _cu.cuModuleGetFunction(ctypes.byref(f52_192), mod, b'omega_gemm_tcgen05_2sm_256x192')
+            if rc != 0:
+                raise RuntimeError(f'cuModuleGetFunction(tc5_2sm_192) rc={rc}')
+            rc = _cu.cuFuncSetAttribute(f52_192, _CU_FUNC_ATTR_MAX_DYNAMIC_SMEM, _TC5_2SM_192_SMEM_BYTES)
+            if rc != 0:
+                raise RuntimeError(f'cuFuncSetAttribute(tc5_2sm_192) rc={rc}')
+            fn_tc5_2sm_192 = f52_192
     w_buf = None
     t_buf = None
     if fn_tc5_2sm is not None:
         w_buf = torch.empty(148 * 32768, dtype=torch.float32, device=f'cuda:{dev_idx}')
         t_buf = torch.zeros(256, dtype=torch.int32, device=f'cuda:{dev_idx}')
         torch.cuda.synchronize(dev_idx)
-    entry = (mod, fn_small, fn_large, fn_fb, fn_tc5, fn_tc5_2sm, fn_tc5_2sm_128, w_buf, t_buf)
+    entry = (mod, fn_small, fn_large, fn_fb, fn_tc5, fn_tc5_2sm, fn_tc5_2sm_128, fn_tc5_2sm_v2, fn_sk_red, fn_tc5_2sm_160, fn_tc5_2sm_192, w_buf, t_buf)
     _MOD_CACHE[dev_idx] = entry
     return entry
 
@@ -3914,6 +5372,132 @@ def _get_tmaps3(dev, a_ptr: int, b_ptr: int, c_ptr: int, m: int, n: int, k: int)
     _TMAP3_CACHE[key] = cached
     return cached
 
+def _get_tmaps3_l256(dev, a_ptr: int, b_ptr: int, c_ptr: int, m: int, n: int, k: int):
+    key = (dev.index, a_ptr, b_ptr, c_ptr, m, n, k)
+    cached = _TMAP3_L256_CACHE.get(key)
+    if cached is not None:
+        return cached
+    host_buf = (ctypes.c_uint8 * 384)()
+    gdim_a = (ctypes.c_uint64 * 2)(k, m)
+    gstr_a = (ctypes.c_uint64 * 1)(k * 2)
+    bdim_a = (ctypes.c_uint32 * 2)(64, 128)
+    estr = (ctypes.c_uint32 * 2)(1, 1)
+    rc = _cu.cuTensorMapEncodeTiled(
+        ctypes.addressof(host_buf), 6, 2, ctypes.c_void_p(a_ptr),
+        gdim_a, gstr_a, bdim_a, estr, 0, 3, 3, 0
+    )
+    if rc != 0:
+        raise RuntimeError(f'cuTensorMapEncodeTiled(A256) failed CUresult={rc}')
+    gdim_b = (ctypes.c_uint64 * 2)(n, k)
+    gstr_b = (ctypes.c_uint64 * 1)(n * 2)
+    bdim_b = (ctypes.c_uint32 * 2)(64, 64)
+    rc = _cu.cuTensorMapEncodeTiled(
+        ctypes.addressof(host_buf) + 128, 6, 2, ctypes.c_void_p(b_ptr),
+        gdim_b, gstr_b, bdim_b, estr, 0, 3, 3, 0
+    )
+    if rc != 0:
+        raise RuntimeError(f'cuTensorMapEncodeTiled(B256) failed CUresult={rc}')
+    gdim_c = (ctypes.c_uint64 * 2)(n, m)
+    gstr_c = (ctypes.c_uint64 * 1)(n * 2)
+    bdim_c = (ctypes.c_uint32 * 2)(64, 128)
+    rc = _cu.cuTensorMapEncodeTiled(
+        ctypes.addressof(host_buf) + 256, 6, 2, ctypes.c_void_p(c_ptr),
+        gdim_c, gstr_c, bdim_c, estr, 0, 3, 0, 0
+    )
+    if rc != 0:
+        raise RuntimeError(f'cuTensorMapEncodeTiled(C256) failed CUresult={rc}')
+    cpu_t = torch.frombuffer(host_buf, dtype=torch.uint8)
+    dev_t = torch.empty(384, device=dev, dtype=torch.uint8)
+    dev_t.copy_(cpu_t)
+    dp = dev_t.data_ptr()
+    cached = (dev_t, dp, dp + 128, dp + 256)
+    _TMAP3_L256_CACHE[key] = cached
+    return cached
+
+def _get_tmaps3_160(dev, a_ptr: int, b_ptr: int, c_ptr: int, m: int, n: int, k: int):
+    key = (dev.index, a_ptr, b_ptr, c_ptr, m, n, k)
+    cached = _TMAP3_160_CACHE.get(key)
+    if cached is not None:
+        return cached
+    host_buf = (ctypes.c_uint8 * 384)()
+    gdim_a = (ctypes.c_uint64 * 2)(k, m)
+    gstr_a = (ctypes.c_uint64 * 1)(k * 2)
+    bdim_a = (ctypes.c_uint32 * 2)(64, 128)
+    estr = (ctypes.c_uint32 * 2)(1, 1)
+    rc = _cu.cuTensorMapEncodeTiled(
+        ctypes.addressof(host_buf), 6, 2, ctypes.c_void_p(a_ptr),
+        gdim_a, gstr_a, bdim_a, estr, 0, 3, 3, 0
+    )
+    if rc != 0:
+        raise RuntimeError(f'cuTensorMapEncodeTiled(A160) failed CUresult={rc}')
+    gdim_b = (ctypes.c_uint64 * 2)(n, k)
+    gstr_b = (ctypes.c_uint64 * 1)(n * 2)
+    bdim_b = (ctypes.c_uint32 * 2)(16, 64)
+    rc = _cu.cuTensorMapEncodeTiled(
+        ctypes.addressof(host_buf) + 128, 6, 2, ctypes.c_void_p(b_ptr),
+        gdim_b, gstr_b, bdim_b, estr, 0, 1, 3, 0
+    )
+    if rc != 0:
+        raise RuntimeError(f'cuTensorMapEncodeTiled(B160) failed CUresult={rc}')
+    gdim_c = (ctypes.c_uint64 * 2)(n, m)
+    gstr_c = (ctypes.c_uint64 * 1)(n * 2)
+    bdim_c = (ctypes.c_uint32 * 2)(32, 128)
+    rc = _cu.cuTensorMapEncodeTiled(
+        ctypes.addressof(host_buf) + 256, 6, 2, ctypes.c_void_p(c_ptr),
+        gdim_c, gstr_c, bdim_c, estr, 0, 2, 0, 0
+    )
+    if rc != 0:
+        raise RuntimeError(f'cuTensorMapEncodeTiled(C160) failed CUresult={rc}')
+    cpu_t = torch.frombuffer(host_buf, dtype=torch.uint8)
+    dev_t = torch.empty(384, device=dev, dtype=torch.uint8)
+    dev_t.copy_(cpu_t)
+    dp = dev_t.data_ptr()
+    cached = (dev_t, dp, dp + 128, dp + 256)
+    _TMAP3_160_CACHE[key] = cached
+    return cached
+
+def _get_tmaps3_192(dev, a_ptr: int, b_ptr: int, c_ptr: int, m: int, n: int, k: int):
+    key = (dev.index, a_ptr, b_ptr, c_ptr, m, n, k)
+    cached = _TMAP3_192_CACHE.get(key)
+    if cached is not None:
+        return cached
+    host_buf = (ctypes.c_uint8 * 384)()
+    gdim_a = (ctypes.c_uint64 * 2)(k, m)
+    gstr_a = (ctypes.c_uint64 * 1)(k * 2)
+    bdim_a = (ctypes.c_uint32 * 2)(64, 128)
+    estr = (ctypes.c_uint32 * 2)(1, 1)
+    rc = _cu.cuTensorMapEncodeTiled(
+        ctypes.addressof(host_buf), 6, 2, ctypes.c_void_p(a_ptr),
+        gdim_a, gstr_a, bdim_a, estr, 0, 3, 3, 0
+    )
+    if rc != 0:
+        raise RuntimeError(f'cuTensorMapEncodeTiled(A192) failed CUresult={rc}')
+    gdim_b = (ctypes.c_uint64 * 2)(n, k)
+    gstr_b = (ctypes.c_uint64 * 1)(n * 2)
+    bdim_b = (ctypes.c_uint32 * 2)(32, 64)
+    rc = _cu.cuTensorMapEncodeTiled(
+        ctypes.addressof(host_buf) + 128, 6, 2, ctypes.c_void_p(b_ptr),
+        gdim_b, gstr_b, bdim_b, estr, 0, 2, 3, 0
+    )
+    if rc != 0:
+        raise RuntimeError(f'cuTensorMapEncodeTiled(B192) failed CUresult={rc}')
+    gdim_c = (ctypes.c_uint64 * 2)(n, m)
+    gstr_c = (ctypes.c_uint64 * 1)(n * 2)
+    bdim_c = (ctypes.c_uint32 * 2)(32, 128)
+    rc = _cu.cuTensorMapEncodeTiled(
+        ctypes.addressof(host_buf) + 256, 6, 2, ctypes.c_void_p(c_ptr),
+        gdim_c, gstr_c, bdim_c, estr, 0, 2, 0, 0
+    )
+    if rc != 0:
+        raise RuntimeError(f'cuTensorMapEncodeTiled(C192) failed CUresult={rc}')
+    cpu_t = torch.frombuffer(host_buf, dtype=torch.uint8)
+    dev_t = torch.empty(384, device=dev, dtype=torch.uint8)
+    dev_t.copy_(cpu_t)
+    dp = dev_t.data_ptr()
+    cached = (dev_t, dp, dp + 128, dp + 256)
+    _TMAP3_192_CACHE[key] = cached
+    return cached
+
 def custom_kernel(data: input_t) -> output_t:
     a, b, c = data
     if not a.is_contiguous():
@@ -3925,14 +5509,61 @@ def custom_kernel(data: input_t) -> output_t:
     if k == 0:
         c.zero_()
         return c
-    _, fn_small, fn_large, fn_fb, fn_tc5, fn_tc5_2sm, fn_tc5_2sm_128, w_buf, t_buf = _get_kernels(a.device.index)
+    _, fn_small, fn_large, fn_fb, fn_tc5, fn_tc5_2sm, fn_tc5_2sm_128, fn_tc5_2sm_v2, fn_sk_red, fn_tc5_2sm_160, fn_tc5_2sm_192, w_buf, t_buf = _get_kernels(a.device.index)
     a_ptr = a.data_ptr()
     b_ptr = b.data_ptr()
     c_ptr = c.data_ptr()
     _uM.value = m
     _uN.value = n
     _uK.value = k
-    if (_MATMUL_MODE >= 1) and (fn_tc5_2sm_128 is not None) and (m >= 256) and (n >= 128) and (k >= 64) and ((m & 255) == 0) and ((n & 127) == 0) and ((k & 63) == 0):
+    if (_MATMUL_MODE == 5) and (fn_tc5_2sm_160 is not None) and (m >= 256) and (n >= 160) and (k >= 64) and ((m & 255) == 0) and ((n % 160) == 0) and ((k & 63) == 0):
+        _, tA, tB, tC = _get_tmaps3_160(a.device, a_ptr, b_ptr, c_ptr, m, n, k)
+        _pA.value = tA
+        _pB.value = tB
+        _pC.value = tC
+        nclusters = (m >> 8) * (n // 160)
+        nc = nclusters if nclusters < 74 else 74
+        _CFG_2SM.gridDimX = nc * 2
+        _cu.cuLaunchKernelEx(ctypes.byref(_CFG_2SM), fn_tc5_2sm_160, _ARGS_2SM_128, None)
+        return c
+    if (_MATMUL_MODE == 6) and (fn_tc5_2sm_192 is not None) and (m >= 256) and (n >= 192) and (k >= 64) and ((m & 255) == 0) and ((n & 31) == 0) and ((k & 63) == 0):
+        _, tA, tB, tC = _get_tmaps3_192(a.device, a_ptr, b_ptr, c_ptr, m, n, k)
+        _pA.value = tA
+        _pB.value = tB
+        _pC.value = tC
+        nclusters = (m >> 8) * ((n + 191) // 192)
+        nc = nclusters if nclusters < 74 else 74
+        _CFG_2SM_192.gridDimX = nc * 2
+        _cu.cuLaunchKernelEx(ctypes.byref(_CFG_2SM_192), fn_tc5_2sm_192, _ARGS_2SM_128, None)
+        return c
+    if (_MATMUL_MODE == 3 or _MATMUL_MODE == 4) and (fn_tc5_2sm_v2 is not None) and (m >= 256) and (n >= 256) and (k >= 64) and ((m & 255) == 0) and ((n & 255) == 0) and ((k & 63) == 0):
+        _, tA, tB, tC = _get_tmaps3_l256(a.device, a_ptr, b_ptr, c_ptr, m, n, k)
+        _pA.value = tA
+        _pB.value = tB
+        _pC.value = tC
+        _pW.value = w_buf.data_ptr()
+        nclusters = (m >> 8) * (n >> 8)
+        nc = nclusters if nclusters < 74 else 74
+        fw = nclusters // nc
+        ft = fw * nc
+        remt = nclusters - ft
+        if (_MATMUL_MODE == 3) and (remt > 0) and ((k >> 6) >= 4):
+            max_st = nc // remt
+            st = _STAIL_VAL if _STAIL_VAL < max_st else max_st
+            if st < 2:
+                st = 1
+        else:
+            st = 1
+        _uSK.value = st
+        _CFG_2SM.gridDimX = nc * 2
+        _cu.cuLaunchKernelEx(ctypes.byref(_CFG_2SM), fn_tc5_2sm_v2, _ARGS_2SM_V2, None)
+        if st > 1:
+            _pC.value = c_ptr
+            _uFT.value = ft
+            _CFG_PDL.gridDimX = remt * 8
+            _cu.cuLaunchKernelEx(ctypes.byref(_CFG_PDL), fn_sk_red, _ARGS_REDUCE, None)
+        return c
+    if (_MATMUL_MODE == 1 or _MATMUL_MODE == 2) and (fn_tc5_2sm_128 is not None) and (m >= 256) and (n >= 128) and (k >= 64) and ((m & 255) == 0) and ((n & 127) == 0) and ((k & 63) == 0):
         _, tA, tB, tC = _get_tmaps3(a.device, a_ptr, b_ptr, c_ptr, m, n, k)
         _pA.value = tA
         _pB.value = tB
@@ -3951,10 +5582,10 @@ def custom_kernel(data: input_t) -> output_t:
         _pT.value = t_buf.data_ptr()
         nclusters = (m >> 8) * (n >> 8)
         nc = nclusters if nclusters < 74 else 74
-        s_tail = 1
+        s_tail = _STAIL_VAL if (_ST_ENV and _STAIL_VAL >= 1) else 1
         _uSK.value = s_tail
         _CFG_2SM.gridDimX = nc * 2
-        _cu.cuLaunchKernelEx(ctypes.byref(_CFG_2SM), fn_tc5_2sm, _ARGS_SMALL, None)
+        _cu.cuLaunchKernelEx(ctypes.byref(_CFG_2SM), fn_tc5_2sm, _ARGS_2SM, None)
         return c
     _pC.value = c_ptr
     if (fn_tc5 is not None) and (m >= 128) and (n >= 256) and (k >= 64) and ((m & 127) == 0) and ((n & 255) == 0) and ((k & 63) == 0):

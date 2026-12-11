@@ -1,0 +1,212 @@
+{
+  "timestamp_utc": "2026-12-11T04:55:48Z",
+  "gpu": "NVIDIA B200",
+  "cc": "10.0",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "tracks": {
+    "sort_v3": {
+      "m0_v9": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "ok_const": true,
+        "min_us": 2765.792,
+        "p50_us": 2769.92,
+        "mean_us": 2773.037
+      },
+      "m5_eytz8k": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "ok_const": true,
+        "min_us": 5962.496,
+        "p50_us": 5965.824,
+        "mean_us": 5965.981
+      }
+    },
+    "conv2d_v3": {
+      "m6_contig": {
+        "ok_fp64": true,
+        "max_err_fp64": 0.001343,
+        "min_us": 884.736,
+        "p50_us": 888.864,
+        "mean_us": 889.509
+      },
+      "m7_gauss_pdl": {
+        "ok_fp64": true,
+        "max_err_fp64": 0.000977,
+        "min_us": 772.096,
+        "p50_us": 774.144,
+        "mean_us": 774.273
+      }
+    },
+    "matmul_v3": {
+      "cublas": {
+        "min_us": 103.648,
+        "p50_us": 106.496,
+        "mean_us": 106.382
+      },
+      "m0_g8": {
+        "ok": true,
+        "ok_strict": true,
+        "max_err": 0.0,
+        "min_us": 112.608,
+        "p50_us": 114.688,
+        "mean_us": 114.604
+      },
+      "m0_g16": {
+        "ok": true,
+        "ok_strict": true,
+        "max_err": 0.0,
+        "min_us": 114.656,
+        "p50_us": 114.72,
+        "mean_us": 115.148
+      },
+      "m4_v2_g8": {
+        "ok": true,
+        "ok_strict": true,
+        "max_err": 0.0,
+        "min_us": 112.64,
+        "p50_us": 114.72,
+        "mean_us": 114.631
+      },
+      "m4_v2_g16": {
+        "ok": true,
+        "ok_strict": true,
+        "max_err": 0.0,
+        "min_us": 111.936,
+        "p50_us": 114.688,
+        "mean_us": 114.415
+      },
+      "m3_st3_g8": {
+        "ok": true,
+        "ok_strict": false,
+        "max_err": 0.25,
+        "min_us": 117.888,
+        "p50_us": 118.784,
+        "mean_us": 119.294
+      },
+      "m3_st3_g16": {
+        "ok": true,
+        "ok_strict": false,
+        "max_err": 0.125,
+        "min_us": 117.92,
+        "p50_us": 118.816,
+        "mean_us": 119.411
+      },
+      "m3_st2_g8": {
+        "ok": true,
+        "ok_strict": false,
+        "max_err": 0.25,
+        "min_us": 116.704,
+        "p50_us": 116.736,
+        "mean_us": 117.321
+      }
+    },
+    "vectorsum_v3": {
+      "m0_pdl": {
+        "ok": true,
+        "err": 0.00293,
+        "min_us": 37.984,
+        "p50_us": 38.944,
+        "mean_us": 39.175
+      },
+      "m7_1launch32": {
+        "ok": true,
+        "err": 0.001953,
+        "min_us": 38.912,
+        "p50_us": 40.992,
+        "mean_us": 40.588
+      },
+      "m8_1launch64": {
+        "ok": true,
+        "err": 0.000977,
+        "min_us": 40.96,
+        "p50_us": 43.04,
+        "mean_us": 42.42
+      }
+    },
+    "prefixsum_v3": {
+      "m0_hyb4": {
+        "ok": true,
+        "max_err": 0.015625,
+        "min_us": 337.888,
+        "p50_us": 337.952,
+        "mean_us": 338.915
+      },
+      "m6_tma64k": {
+        "ok": true,
+        "max_err": 0.013672,
+        "min_us": 441.664,
+        "p50_us": 450.56,
+        "mean_us": 451.044
+      },
+      "m7_tma128k": {
+        "ok": true,
+        "max_err": 0.013672,
+        "min_us": 586.848,
+        "p50_us": 591.84,
+        "mean_us": 591.718
+      }
+    },
+    "grayscale_v3": {
+      "m0_shfl": {
+        "ok": true,
+        "max_err": 1.1920928955078125e-07,
+        "min_us": 597.152,
+        "p50_us": 598.048,
+        "mean_us": 598.043
+      },
+      "m3_tma1": {
+        "ok": true,
+        "max_err": 1.1920928955078125e-07,
+        "min_us": 605.408,
+        "p50_us": 609.472,
+        "mean_us": 609.033
+      },
+      "m4_tma2": {
+        "ok": true,
+        "max_err": 1.1920928955078125e-07,
+        "min_us": 653.312,
+        "p50_us": 657.408,
+        "mean_us": 657.911
+      }
+    },
+    "vectoradd_v3": {
+      "torch_add": {
+        "min_us": 249.824,
+        "p50_us": 249.856,
+        "mean_us": 250.81
+      },
+      "m4_tma8k": {
+        "ok": true,
+        "max_err": 0.0,
+        "min_us": 235.52,
+        "p50_us": 235.552,
+        "mean_us": 236.535
+      },
+      "m5_tma16k": {
+        "ok": true,
+        "max_err": 0.0,
+        "min_us": 234.688,
+        "p50_us": 237.6,
+        "mean_us": 236.717
+      },
+      "m6_tma32k": {
+        "ok": true,
+        "max_err": 0.0,
+        "min_us": 234.656,
+        "p50_us": 235.552,
+        "mean_us": 235.66
+      },
+      "m7_tma16k_ef": {
+        "ok": true,
+        "max_err": 0.0,
+        "min_us": 237.632,
+        "p50_us": 239.648,
+        "mean_us": 239.708
+      }
+    }
+  }
+}

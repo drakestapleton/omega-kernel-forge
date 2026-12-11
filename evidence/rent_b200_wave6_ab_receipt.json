@@ -1,0 +1,80 @@
+{
+  "timestamp_utc": "2026-12-11T05:16:02Z",
+  "gpu": "NVIDIA B200",
+  "tracks": {
+    "matmul_v3": {
+      "cublas": {
+        "min_us": 104.416,
+        "p50_us": 106.496,
+        "mean_us": 106.382
+      },
+      "m0_256x256_g8": {
+        "ok": true,
+        "ok_strict": true,
+        "max_err": 0.0,
+        "min_us": 112.608,
+        "p50_us": 114.72,
+        "mean_us": 114.473
+      },
+      "m5_256x160_g8": {
+        "ok": true,
+        "ok_strict": true,
+        "max_err": 0.0,
+        "min_us": 141.344,
+        "p50_us": 145.408,
+        "mean_us": 145.463
+      },
+      "m5_256x160_g16": {
+        "ok": true,
+        "ok_strict": true,
+        "max_err": 0.0,
+        "min_us": 142.56,
+        "p50_us": 145.44,
+        "mean_us": 144.821
+      },
+      "m6_256x192_g8": {
+        "ok": true,
+        "ok_strict": true,
+        "max_err": 0.0,
+        "min_us": 115.936,
+        "p50_us": 118.816,
+        "mean_us": 118.315
+      },
+      "m6_256x192_g16": {
+        "ok": true,
+        "ok_strict": true,
+        "max_err": 0.0,
+        "min_us": 115.936,
+        "p50_us": 118.816,
+        "mean_us": 118.702
+      }
+    },
+    "sort_v3": {
+      "m0_v9": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "ok_const": true,
+        "min_us": 2767.808,
+        "p50_us": 2769.92,
+        "mean_us": 2770.325
+      },
+      "m6_q1024": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "ok_const": true,
+        "min_us": 3128.352,
+        "p50_us": 3143.712,
+        "mean_us": 3150.413
+      },
+      "m6_stages_us": [
+        143.87,
+        242.59,
+        4.9,
+        576.29,
+        2197.34
+      ]
+    }
+  }
+}

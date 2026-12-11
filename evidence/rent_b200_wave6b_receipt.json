@@ -1,0 +1,62 @@
+{
+  "timestamp_utc": "2026-12-11T05:30:51Z",
+  "gpu": "NVIDIA B200",
+  "tracks": {
+    "conv2d_v3": {
+      "m7_gauss": {
+        "ok_fp64": true,
+        "max_err_fp64": 0.000977,
+        "min_us": 773.152,
+        "p50_us": 776.224,
+        "mean_us": 779.209
+      },
+      "m8_hz_txw8": {
+        "ok_fp64": true,
+        "max_err_fp64": 0.000977,
+        "min_us": 763.936,
+        "p50_us": 765.984,
+        "mean_us": 766.031
+      },
+      "m8_stages_us": [
+        101.7,
+        48.13,
+        168.83,
+        125.76,
+        78.62,
+        146.21,
+        41.76,
+        84.77
+      ],
+      "m8_5shape_ok": true,
+      "m8_5shape_geomean_p50_us": 495.506
+    },
+    "sort_v3": {
+      "m0_v9": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "ok_const": true,
+        "min_us": 2771.968,
+        "p50_us": 2774.048,
+        "mean_us": 2774.509
+      },
+      "m7_q512_32k": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "ok_const": true,
+        "min_us": 4106.272,
+        "p50_us": 4152.384,
+        "mean_us": 4150.979
+      },
+      "m7_stages_us": [
+        39.49,
+        192.9,
+        4.26,
+        488.26,
+        965.44,
+        2520.9
+      ]
+    }
+  }
+}

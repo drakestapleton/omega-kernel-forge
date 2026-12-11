@@ -1,0 +1,13 @@
+ptxas: NVIDIA (R) Ptx optimizing assembler
+Copyright (c) 2005-2025 NVIDIA Corporation
+Built on Wed_Aug_20_01:53:56_PM_PDT_2025
+Cuda compilation tools, release 13.0, V13.0.88
+TRACK=conv2d_v3 e100=22 e80=22 regs100=22/38/32/32/32/38/38/30/34/32/32/32/29/34/46/33/32/56/37/40/38/38 spills=0 const256=0 cubin100=3dbfc1dc41c5b9aa
+TRACK=grayscale_v3 e100=6 e80=2 regs100=18/27/22/64/48/53 spills=0 const256=0 cubin100=1296f3572033cea2
+TRACK=histogram_v3 e100=6 e80=1 regs100=40/6/40/32/32/32 spills=0 const256=0 cubin100=9b607189127eecec
+TRACK=matmul_v3 e100=10 e80=3 regs100=54/59/44/108/63/70/48/38/96/64 spills=0 const256=0 cubin100=7eab6939a308dc21
+TRACK=prefixsum_v3 e100=11 e80=3 regs100=40/46/40/59/64/59/64/39/64/56/40 spills=0 const256=0 cubin100=41c0ecbf8f66df5e
+TRACK=sort_v3 e100=25 e80=5 regs100=32/22/48/15/32/33/32/45/27/28/31/32/32/27/32/14/22/32/40/22/40/40/22/40/31 spills=0 const256=0 cubin100=c2c5e7183a71f560
+TRACK=vectoradd_v3 e100=9 e80=2 regs100=16/30/34/32/34/32/56/46/30 spills=0 const256=0 cubin100=6dd56b728688d366
+TRACK=vectorsum_v3 e100=11 e80=1 regs100=32/32/32/34/30/32/34/27/31/6/6 spills=0 const256=0 cubin100=014360edd27d69ee
+ALL_TRACKS_PASS total_sm100a_entries=100 total_sm80_entries=39 zero_spill=100%

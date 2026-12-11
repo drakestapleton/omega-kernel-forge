@@ -672,6 +672,249 @@ M2_DONE:
     ret;
 }
 
+.visible .entry omega_grayscale_tma1_sm100a(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 128 .b8 sm_in[24576];
+    .shared .align 128 .b8 sm_out[8192];
+    .shared .align 8   .b64 mbar[1];
+
+    .reg .pred %p<4>;
+    .reg .u32  %u<6>;
+    .reg .u64  %rd<12>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 11;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra T1_DONE;
+
+    mul.lo.u64 %rd5, %rd4, 24576;
+    add.u64 %rd5, %rd0, %rd5;
+    shl.b64 %rd6, %rd4, 13;
+    add.u64 %rd6, %rd1, %rd6;
+
+    createpolicy.fractional.L2::evict_first.b64 %rd11, 1.0;
+
+    setp.eq.u32 %p1, %u0, 0;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 24576;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_in], [%rd5], 24576, [mbar], %rd11;
+
+    // Compute zero-bank-conflict SMEM offsets while TMA fills sm_in (gcd(3,8)=1!)
+    mov.u64 %rd7, sm_in;
+    mul.lo.u32 %u2, %u0, 48;
+    cvt.u64.u32 %rd8, %u2;
+    add.u64 %rd7, %rd7, %rd8;
+
+    mov.u64 %rd9, sm_out;
+    shl.b32 %u3, %u0, 4;
+    cvt.u64.u32 %rd10, %u3;
+    add.u64 %rd9, %rd9, %rd10;
+
+T1_WAIT:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar], 0;
+    @!%p2 bra T1_WAIT;
+
+    // Pass 0: pixels 0..1023 (3x LDS.128 -> 4x FMA -> 1x STS.128, 0 bank conflicts)
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3},   [%rd7];
+    ld.shared.v4.f32 {%f4,%f5,%f6,%f7},   [%rd7+16];
+    ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%rd7+32];
+    mul.f32 %f12, %f2,  0f3DE978D5; fma.rn.f32 %f12, %f1,  0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5,  0f3DE978D5; fma.rn.f32 %f13, %f4,  0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8,  0f3DE978D5; fma.rn.f32 %f14, %f7,  0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%rd9], {%f12,%f13,%f14,%f15};
+
+    // Pass 1: pixels 1024..2047
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3},   [%rd7+12288];
+    ld.shared.v4.f32 {%f4,%f5,%f6,%f7},   [%rd7+12304];
+    ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%rd7+12320];
+    mul.f32 %f12, %f2,  0f3DE978D5; fma.rn.f32 %f12, %f1,  0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5,  0f3DE978D5; fma.rn.f32 %f13, %f4,  0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8,  0f3DE978D5; fma.rn.f32 %f14, %f7,  0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%rd9+4096], {%f12,%f13,%f14,%f15};
+
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd6], [sm_out], 8192, %rd11;
+    @%p1 cp.async.bulk.commit_group;
+    @%p1 cp.async.bulk.wait_group.read 0;
+
+T1_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_tma2_sm100a(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 128 .b8 sm_in0[24576];
+    .shared .align 128 .b8 sm_out0[8192];
+    .shared .align 128 .b8 sm_in1[24576];
+    .shared .align 128 .b8 sm_out1[8192];
+    .shared .align 8   .b64 mbar[2];
+
+    .reg .pred %p<7>;
+    .reg .u32  %u<8>;
+    .reg .u64  %rd<20>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    mov.u32 %u2, %nctaid.x;
+    shr.u64 %rd3, %rd2, 11;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra T2_EXIT;
+
+    cvt.u64.u32 %rd5, %u2;
+    mul.lo.u64 %rd6, %rd5, 24576;
+    shl.b64 %rd7, %rd5, 13;
+
+    mul.lo.u64 %rd8, %rd4, 24576;
+    add.u64 %rd8, %rd0, %rd8;
+    shl.b64 %rd9, %rd4, 13;
+    add.u64 %rd9, %rd1, %rd9;
+
+    createpolicy.fractional.L2::evict_first.b64 %rd19, 1.0;
+
+    setp.eq.u32 %p1, %u0, 0;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+
+    // Prefetch first tile into stage 0
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 24576;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_in0], [%rd8], 24576, [mbar], %rd19;
+
+    add.u64 %rd4, %rd4, %rd5;
+    add.u64 %rd8, %rd8, %rd6;
+
+    // Precompute zero-bank-conflict SMEM addresses for both stages
+    mul.lo.u32 %u3, %u0, 48;
+    cvt.u64.u32 %rd10, %u3;
+    shl.b32 %u4, %u0, 4;
+    cvt.u64.u32 %rd11, %u4;
+    mov.u64 %rd12, sm_in0;  add.u64 %rd12, %rd12, %rd10;
+    mov.u64 %rd13, sm_out0; add.u64 %rd13, %rd13, %rd11;
+    mov.u64 %rd14, sm_in1;  add.u64 %rd14, %rd14, %rd10;
+    mov.u64 %rd15, sm_out1; add.u64 %rd15, %rd15, %rd11;
+
+    mov.u32 %u5, 0;
+    mov.u32 %u6, 0;
+
+T2_LOOP:
+    // Stage 0: prefetch stage 1 (tile t+grid) while waiting/computing stage 0
+    setp.lt.u64 %p2, %rd4, %rd3;
+    and.pred %p3, %p1, %p2;
+    @%p3 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 24576;
+    @%p3 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_in1], [%rd8], 24576, [mbar+8], %rd19;
+
+T2_W0:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p4, [mbar], %u5;
+    @!%p4 bra T2_W0;
+    @%p1 cp.async.bulk.wait_group.read 1;
+    bar.sync 0;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3},   [%rd12];
+    ld.shared.v4.f32 {%f4,%f5,%f6,%f7},   [%rd12+16];
+    ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%rd12+32];
+    mul.f32 %f12, %f2,  0f3DE978D5; fma.rn.f32 %f12, %f1,  0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5,  0f3DE978D5; fma.rn.f32 %f13, %f4,  0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8,  0f3DE978D5; fma.rn.f32 %f14, %f7,  0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%rd13], {%f12,%f13,%f14,%f15};
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3},   [%rd12+12288];
+    ld.shared.v4.f32 {%f4,%f5,%f6,%f7},   [%rd12+12304];
+    ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%rd12+12320];
+    mul.f32 %f12, %f2,  0f3DE978D5; fma.rn.f32 %f12, %f1,  0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5,  0f3DE978D5; fma.rn.f32 %f13, %f4,  0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8,  0f3DE978D5; fma.rn.f32 %f14, %f7,  0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%rd13+4096], {%f12,%f13,%f14,%f15};
+
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd9], [sm_out0], 8192, %rd19;
+    @%p1 cp.async.bulk.commit_group;
+    @!%p2 bra T2_DRAIN;
+
+    xor.b32 %u5, %u5, 1;
+    add.u64 %rd4, %rd4, %rd5;
+    add.u64 %rd8, %rd8, %rd6;
+    add.u64 %rd9, %rd9, %rd7;
+
+    // Stage 1: prefetch next stage 0 while waiting/computing stage 1
+    setp.lt.u64 %p5, %rd4, %rd3;
+    and.pred %p6, %p1, %p5;
+    @%p6 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 24576;
+    @%p6 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_in0], [%rd8], 24576, [mbar], %rd19;
+
+T2_W1:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p4, [mbar+8], %u6;
+    @!%p4 bra T2_W1;
+    @%p1 cp.async.bulk.wait_group.read 1;
+    bar.sync 0;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3},   [%rd14];
+    ld.shared.v4.f32 {%f4,%f5,%f6,%f7},   [%rd14+16];
+    ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%rd14+32];
+    mul.f32 %f12, %f2,  0f3DE978D5; fma.rn.f32 %f12, %f1,  0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5,  0f3DE978D5; fma.rn.f32 %f13, %f4,  0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8,  0f3DE978D5; fma.rn.f32 %f14, %f7,  0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%rd15], {%f12,%f13,%f14,%f15};
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3},   [%rd14+12288];
+    ld.shared.v4.f32 {%f4,%f5,%f6,%f7},   [%rd14+12304];
+    ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%rd14+12320];
+    mul.f32 %f12, %f2,  0f3DE978D5; fma.rn.f32 %f12, %f1,  0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5,  0f3DE978D5; fma.rn.f32 %f13, %f4,  0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8,  0f3DE978D5; fma.rn.f32 %f14, %f7,  0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%rd15+4096], {%f12,%f13,%f14,%f15};
+
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd9], [sm_out1], 8192, %rd19;
+    @%p1 cp.async.bulk.commit_group;
+
+    xor.b32 %u6, %u6, 1;
+    add.u64 %rd4, %rd4, %rd5;
+    add.u64 %rd8, %rd8, %rd6;
+    add.u64 %rd9, %rd9, %rd7;
+    @%p5 bra T2_LOOP;
+
+T2_DRAIN:
+    @%p1 cp.async.bulk.wait_group.read 0;
+    bar.sync 0;
+T2_EXIT:
+    ret;
+}
+
 .visible .entry omega_grayscale_scalar(
     .param .u64 param_x,
     .param .u64 param_y,
@@ -906,6 +1149,7 @@ _tile_mask = 1023
 _tile_shift = 10
 _max_grid_scalar = 4096
 _max_grid_vec = 0
+_req_mult_mask = 0
 
 _arg_x = ctypes.c_uint64(0)
 _arg_y = ctypes.c_uint64(0)
@@ -970,7 +1214,7 @@ def _load_libcuda():
 
 def _init_cuda():
     global _mod_handle, _fn_vec, _fn_scalar
-    global _align_mask, _tile_mask, _tile_shift, _max_grid_scalar, _max_grid_vec
+    global _align_mask, _tile_mask, _tile_shift, _max_grid_scalar, _max_grid_vec, _req_mult_mask
     if _fn_vec is not None:
         return
     _load_libcuda()
@@ -1015,6 +1259,10 @@ def _init_cuda():
             entry_v = b"omega_grayscale_sm100a_m1"
         elif _GRAY_MODE == 2:
             entry_v = b"omega_grayscale_sm100a_m2"
+        elif _GRAY_MODE == 3:
+            entry_v = b"omega_grayscale_tma1_sm100a"
+        elif _GRAY_MODE == 4:
+            entry_v = b"omega_grayscale_tma2_sm100a"
         else:
             entry_v = b"omega_grayscale_sm100a"
     else:
@@ -1035,19 +1283,33 @@ def _init_cuda():
             _tile_mask = 16383
             _tile_shift = 14
             _max_grid_vec = 0
+            _req_mult_mask = 0
         elif _GRAY_MODE == 2:
             _tile_mask = 4095
             _tile_shift = 12
             _max_grid_vec = 0
+            _req_mult_mask = 0
+        elif _GRAY_MODE == 3:
+            _tile_mask = 2047
+            _tile_shift = 11
+            _max_grid_vec = 0
+            _req_mult_mask = 2047
+        elif _GRAY_MODE == 4:
+            _tile_mask = 2047
+            _tile_shift = 11
+            _max_grid_vec = sm_cnt.value * 3 if sm_cnt.value > 0 else 444
+            _req_mult_mask = 2047
         else:
             _tile_mask = 2047
             _tile_shift = 11
             _max_grid_vec = 0
+            _req_mult_mask = 0
     else:
         _align_mask = 15
         _tile_mask = 1023
         _tile_shift = 10
         _max_grid_vec = 0
+        _req_mult_mask = 0
 
 
 if torch.cuda.is_available():
@@ -1075,7 +1337,7 @@ def custom_kernel(data: input_t) -> output_t:
     _arg_y.value = y_ptr
     _arg_n.value = n
 
-    if ((x_ptr | y_ptr) & _align_mask) == 0:
+    if ((x_ptr | y_ptr) & _align_mask) == 0 and (n & _req_mult_mask) == 0:
         grid = (n + _tile_mask) >> _tile_shift
         if _max_grid_vec > 0 and grid > _max_grid_vec:
             grid = _max_grid_vec
