@@ -1,0 +1,69 @@
+Geomean score (public) on B200: 0.00001026687990874052 s
+Geomean score (secret) on B200: 0.000010255999863147736 s
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "histogram_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-11T12:20:06.246833Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-11T12:19:55.461611Z"
+    },
+    {
+      "end_time": "2026-12-11T12:20:10.585589Z",
+      "mode": "benchmark",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-11T12:20:06.247143Z"
+    },
+    {
+      "end_time": "2026-12-11T12:20:15.010693Z",
+      "mode": "leaderboard",
+      "passed": true,
+      "runner": "B200",
+      "score": 0.00001026687990874052,
+      "secret": false,
+      "start_time": "2026-12-11T12:20:10.585918Z"
+    },
+    {
+      "end_time": "2026-12-11T12:20:06.787311Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": true,
+      "start_time": "2026-12-11T12:19:55.821424Z"
+    },
+    {
+      "end_time": "2026-12-11T12:20:11.304197Z",
+      "mode": "benchmark",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": true,
+      "start_time": "2026-12-11T12:20:06.787671Z"
+    },
+    {
+      "end_time": "2026-12-11T12:20:15.600949Z",
+      "mode": "leaderboard",
+      "passed": true,
+      "runner": "B200",
+      "score": 0.000010255999863147736,
+      "secret": true,
+      "start_time": "2026-12-11T12:20:11.304524Z"
+    }
+  ],
+  "submission_id": 983375
+}

@@ -1,0 +1,82 @@
+Submitting to leaderboard: histogram_v3
+GPU: B200
+Mode: leaderboard
+File: submissions/gpumode_v3/histogram_v3/submission.py
+
+Waiting for results...
+Submission 983387 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 983387 status: running (0s)
+Submission 983387 status: running (5s)
+Submission 983387 status: running (10s)
+Submission 983387 status: running - Modal B200 queue: 0 queued jobs (15s)
+Submission 983387 status: succeeded - Modal B200 queue: 0 queued jobs (20s)
+
+Geomean score (public) on B200: 0.000010255999863147736 s
+Geomean score (secret) on B200: 0.000010267199948430061 s
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "histogram_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-11T12:29:46.787202Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-11T12:29:42.507744Z"
+    },
+    {
+      "end_time": "2026-12-11T12:29:51.289620Z",
+      "mode": "benchmark",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-11T12:29:46.787497Z"
+    },
+    {
+      "end_time": "2026-12-11T12:29:55.714174Z",
+      "mode": "leaderboard",
+      "passed": true,
+      "runner": "B200",
+      "score": 0.000010255999863147736,
+      "secret": false,
+      "start_time": "2026-12-11T12:29:51.289903Z"
+    },
+    {
+      "end_time": "2026-12-11T12:29:54.257058Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": true,
+      "start_time": "2026-12-11T12:29:43.554245Z"
+    },
+    {
+      "end_time": "2026-12-11T12:29:58.508425Z",
+      "mode": "benchmark",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": true,
+      "start_time": "2026-12-11T12:29:54.257387Z"
+    },
+    {
+      "end_time": "2026-12-11T12:30:02.905948Z",
+      "mode": "leaderboard",
+      "passed": true,
+      "runner": "B200",
+      "score": 0.000010267199948430061,
+      "secret": true,
+      "start_time": "2026-12-11T12:29:58.508716Z"
+    }
+  ],
+  "submission_id": 983387
+}

@@ -1,0 +1,35 @@
+Submitting to leaderboard: histogram_v3
+GPU: B200
+Mode: benchmark
+File: submissions/gpumode_v3/histogram_v3/submission.py
+
+Waiting for results...
+Submission 983391 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 983391 status: running (0s)
+Submission 983391 status: succeeded - Modal B200 queue: 0 queued jobs (5s)
+
+seed: 8841; size: 10485760; contention: 10
+ ⏱ 10.3 ± 0.01 µs
+ ⚡ 10.2 µs 🐌 10.3 µs
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "histogram_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-11T12:32:23.024053Z",
+      "mode": "benchmark",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-11T12:32:18.812854Z"
+    }
+  ],
+  "submission_id": 983391
+}

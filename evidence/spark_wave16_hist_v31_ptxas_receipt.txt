@@ -1,0 +1,105 @@
+=== SPARK A64LINUX + CUDA 13.0 PTXAS V31 RECEIPT ===
+Date UTC: 2026-12-11T12:36:13Z
+Host: Linux spark-b87b 7.0.0-1019-nvidia #19~24.04.2-Ubuntu SMP PREEMPT_DYNAMIC Sun Sep  6 18:35:11 UTC 2 aarch64 aarch64 aarch64 GNU/Linux
+Spark omc SHA-256: 6ac2b1e7bd9b37f8800a0199960f9cb8170707d9fc58f51f3f00125a2d070173
+=== OMEGA HISTOGRAM_V3 V31 PURE OM-2 SELFTEST ===
+PASS test_1_0pct_random (N=65536, 0% contention, modes 0..48 exact)
+PASS test_2_10pct_evil (N=65536, 10% contention, evil=137, modes 0..48 exact)
+PASS test_3_40pct_evil (N=65536, 40% contention, evil=42, modes 0..48 exact)
+PASS test_4_90pct_evil (N=65536, 90% contention, evil=200, modes 0..48 exact)
+PASS test_5_100pct_evil (N=32768, 100% contention, evil=7, modes 0..48 exact)
+PASS test_6_odd_tails (N=0,1,7,15,16,17,31,32,33,511,513,1023,1025,4099 exact)
+PASS test_7_idempotent (4x back-to-back ping-pong + bell15 + cluster4 + TMA8K + 1L ATOMG + 4-way SHFL exact)
+PASS test_8_neg_control (1-bin +1 fault caught by exact verifier)
+ALL 8 SELFTESTS PASSED | V31 default=m55_c148 (Precomputed-Threshold ATOMG.32 + CCTL.E.PF2 + x86_64 W^X launcher; live Modal #2 10,220.16 ns pub Sub 983354 / 10,240.00 ns sec PB Sub 983356 & 983394)
+Spark a64linux submission.py SHA-256: c6af8c2ec5fef2340775d0ab9aa80a47bcd6c4abdd3276e300be970621860844
+Spark a64linux kernel_sm100a.ptx SHA-256: 7b2b42485a0adb3758f6348634bf1cc9ac3324bdf99f654d9ff797c5797957c0
+Spark a64linux kernel_sm80.ptx SHA-256: debda5043a49c6ef755f441ac59f26e305810665b41f52b3b6262f09afdf4532
+--- ptxas sm_100a (-O3 -v) ---
+ptxas: NVIDIA (R) Ptx optimizing assembler
+Copyright (c) 2005-2025 NVIDIA Corporation
+Built on Wed_Aug_20_01:53:56_PM_PDT_2025
+Cuda compilation tools, release 13.0, V13.0.88
+Build cuda_13.0.r13.0/compiler.36424714_0
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'omega_histogram_m73_r32_1024t_u32fast_pfl2_thresh_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m73_r32_1024t_u32fast_pfl2_thresh_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 9.406 ms
+ptxas info    : Compiling entry function 'omega_histogram_m57_r32_1024t_pfall_ilp6_thresh_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m57_r32_1024t_pfall_ilp6_thresh_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 9.184 ms
+ptxas info    : Compiling entry function 'omega_histogram_m55_r32_1024t_pfl2_thresh_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m55_r32_1024t_pfl2_thresh_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.607 ms
+ptxas info    : Compiling entry function 'omega_histogram_m54_r32_1024t_1l_thresh_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m54_r32_1024t_1l_thresh_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.186 ms
+ptxas info    : Compiling entry function 'omega_histogram_m31_r32_1024t_1l_atom_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_histogram_m31_r32_1024t_1l_atom_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 1 barriers, 32768 bytes smem
+ptxas info    : Compile time = 8.628 ms
+SM100A_SASS_AUDIT: STL_LDL=0 CALL_REL=0 CONST256=0
+--- ptxas sm_80 (-O3 -v) ---
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'omega_histogram_sm80' for 'sm_80'
+ptxas info    : Function properties for omega_histogram_sm80
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 2 barriers, 16384 bytes smem, 392 bytes cmem[0]
+ptxas info    : Compile time = 8.418 ms
+--- m55 EPILOGUE SASS (threshold compare vs m31) ---
+        /*0080*/                   USHF.L.U32 UR6, UR7, 0xa, URZ ;
+        /*00a0*/                   USHF.L.U32 UR10, UR6, 0x5, URZ ;
+        /*00b0*/                   USHF.R.U64 UR16, UR22, 0x5, UR23 ;
+        /*00d0*/                   USHF.R.U32.HI UR17, URZ, 0x5, UR23 ;
+        /*0100*/                   USHF.L.U32 UR12, UR6, 0x1, URZ ;
+        /*0110*/                   USHF.R.U32.HI UR11, URZ, 0x1b, UR6 ;
+        /*0170*/                   USHF.R.U32.HI UR13, URZ, 0x1f, UR6 ;
+        /*0200*/                   USHF.L.U32 UR14, UR10, 0x1, URZ ;
+        /*0240*/                   USHF.L.U64.HI UR15, UR10, 0x1, UR11 ;
+        /*0500*/                   ISETP.GE.U32.AND P0, PT, R25, UR16, PT ;
+        /*0540*/                   ISETP.GE.U32.AND.EX P0, PT, R24, UR17, PT, P0 ;
+        /*0fa0*/                   ISETP.GE.U32.AND P2, PT, R3, UR16, PT ;
+        /*1030*/                   ISETP.GE.U32.AND.EX P2, PT, R3, UR17, PT, P2 ;
+        /*17a0*/                   ISETP.GE.U32.AND P0, PT, R2, UR18, PT ;
+        /*17b0*/                   ISETP.GE.U32.AND.EX P0, PT, R3, UR19, PT, P0 ;
+        /*1850*/                   ISETP.GE.U32.AND P0, PT, R25, UR22, PT ;
+        /*1870*/                   ISETP.GE.U32.AND.EX P0, PT, RZ, UR23, PT, P0 ;
+        /*18e0*/                   ISETP.GE.U32.AND P0, PT, R25, UR22, PT ;
+        /*1900*/                   ISETP.GE.U32.AND.EX P0, PT, R5, UR23, PT, P0 ;
+        /*1960*/                   ISETP.GE.U32.AND P0, PT, R0, 0x100, PT ;
+--- m73 EPILOGUE SASS (fused single-IADD3 threshold) ---
+        /*00a0*/                   USHF.R.U64 UR12, UR16, 0x5, UR17 ;
+        /*00d0*/                   USHF.L.U32 UR6, UR7, 0xf, URZ ;
+        /*0140*/                   USHF.L.U32 UR10, UR6, 0x1, URZ ;
+        /*01f0*/                   USHF.R.U32.HI UR5, URZ, 0x1f, UR6 ;
+        /*0880*/                   ISETP.GE.U32.AND P0, PT, R24, UR12, PT ;
+        /*0970*/                   ISETP.GE.U32.AND P3, PT, R29, UR12, PT ;
+        /*16c0*/                   ISETP.GE.U32.AND P0, PT, R4, UR18, PT ;
+        /*16e0*/                   ISETP.GE.U32.AND.EX P0, PT, R5, UR19, PT, P0 ;
+        /*1780*/                   ISETP.GE.U32.AND P0, PT, R24, UR16, PT ;
+        /*17a0*/                   ISETP.GE.U32.AND.EX P0, PT, RZ, UR17, PT, P0 ;
+        /*1830*/                   ISETP.GE.U32.AND P0, PT, R24, UR16, PT ;
+        /*1840*/                   ISETP.GE.U32.AND.EX P0, PT, R7, UR17, PT, P0 ;
+        /*18a0*/                   ISETP.GE.U32.AND P0, PT, R0, 0x100, PT ;
+        /*1c30*/                   UISETP.GE.U32.AND UP0, UPT, UR4, 0x1000000, UPT ;
+        /*1c40*/                   UISETP.GE.U32.AND.EX UP0, UPT, UR5, URZ, UPT, UP0 ;
+        /*1cb0*/                   ATOMG.E.ADD.STRONG.GPU PT, R7, desc[UR8][R2.64], R7 ;
+        /*1cc0*/                   UIADD3 UR4, UPT, UPT, UR7, -0x1, URZ ;
+        /*1cd0*/                   USHF.L.U32 UR4, UR4, 0x18, URZ ;
+        /*1ce0*/                   ISETP.GE.U32.AND P0, PT, R7, UR4, PT ;
+        /*1cf0*/              @!P0 EXIT ;
+--- MACBOOK CROSS-ISA PARITY ---
+MacBook a64macos submission.py SHA-256: c6af8c2ec5fef2340775d0ab9aa80a47bcd6c4abdd3276e300be970621860844
+MacBook a64macos kernel_sm100a.ptx SHA-256: 7b2b42485a0adb3758f6348634bf1cc9ac3324bdf99f654d9ff797c5797957c0
+MacBook a64macos kernel_sm80.ptx SHA-256: debda5043a49c6ef755f441ac59f26e305810665b41f52b3b6262f09afdf4532
+x86linux binary compiled cleanly SHA-256: e98d163020aab95f3822bf2e97edeec5f919323d240065c4788075f58c6bc9bb
+CROSS_ISA_BYTE_PARITY=EXACT_MATCH (a64macos == a64linux; x86linux build OK)

@@ -2767,6 +2767,91 @@ theorem pdl_neg_control_red_before_wait_violates_init_order :
   · dsimp only; omega
   · dsimp only; omega
 
+/-!
+================================================================================
+SECTION 16: Wave-15 / v23 `histogram_v3` — Precomputed-Threshold Last-Block
+Detection (`ATOMG.32` & `ATOMG.64`) & 3-Deep Wave-Balanced Remainder Bound
+Model-to-system link: `src/tracks/histogram_v3/omega_histogram.om`
+  `p_epilogue_atom_1l_thresh`, `p_prefetch_wbal3_1024`.
+================================================================================
+-/
+
+/-- Theorem 16a: On the 8-cacheline `ATOMG.32` fast path (`2 ≤ nctaid < 256`,
+    `prev < 2^24`), comparing the returned previous value `old = k * 2^24 + prev`
+    directly against precomputed `thresh = (nctaid - 1) * 2^24` holds if and only
+    if this CTA is the unique last block (`k = nctaid - 1`), eliminating post-atomic
+    add + shift on the non-last-block critical path. -/
+theorem hist_v23_atom32_thresh_exact (nctaid k prev : Nat)
+    (hn2 : 2 ≤ nctaid) (hn256 : nctaid < 256) (hk : k < nctaid) (hprev : prev < 16777216) :
+    k * 16777216 + prev ≥ (nctaid - 1) * 16777216 ↔ k = nctaid - 1 := by
+  constructor
+  · intro hge
+    omega
+  · intro hkeq
+    rw [hkeq]
+    omega
+
+/-- Theorem 16b: When the unique last block (`k = nctaid - 1`) executes
+    `((old + local_sum) & 0xFFFFFF)` with `prev + local_sum < 2^24`, the result
+    is bit-exact `prev + local_sum` with zero carry corruption into bit 24. -/
+theorem hist_v23_atom32_final_sum_exact (nctaid prev loc : Nat)
+    (hn2 : 2 ≤ nctaid) (hn256 : nctaid < 256) (hsum : prev + loc < 16777216) :
+    ((nctaid - 1) * 16777216 + prev + loc) % 16777216 = prev + loc := by
+  have _ := hn2
+  have _ := hn256
+  rw [Nat.add_assoc, Nat.mul_comm (nctaid - 1) 16777216, Nat.mul_add_mod, Nat.mod_eq_of_lt hsum]
+
+/-- Theorem 16c: On the 64-bit fallback path (`2 ≤ nctaid ≤ 1024`, `prev < 2^48`),
+    comparing `old = k * 2^48 + prev` directly against `thresh64 = (nctaid - 1) * 2^48`
+    is exact (`↔ k = nctaid - 1`). -/
+theorem hist_v23_atom64_thresh_exact (nctaid k prev : Nat)
+    (hn2 : 2 ≤ nctaid) (hn1024 : nctaid ≤ 1024) (hk : k < nctaid)
+    (hprev : prev < 281474976710656) :
+    k * 281474976710656 + prev ≥ (nctaid - 1) * 281474976710656 ↔ k = nctaid - 1 := by
+  constructor
+  · intro hge
+    omega
+  · intro hkeq
+    rw [hkeq]
+    omega
+
+/-- Theorem 16d: For any `nvec ≥ 0` and grid thread count `gthr > 0`, the wave-balanced
+    remainder `[fbase, nvec)` with `fbase = nvec - (nvec % gthr)` strictly satisfies
+    `nvec - fbase < gthr`, so every thread holds at most one remainder vector in `u0..u7`
+    at `t = 0`. -/
+theorem hist_v23_wbal_rem_single_vector_bound (nvec gthr : Nat) (hg : 0 < gthr) :
+    nvec - (nvec - nvec % gthr) < gthr := by
+  have hmod : nvec % gthr < gthr := Nat.mod_lt nvec hg
+  have hle : nvec % gthr ≤ nvec := Nat.mod_le nvec gthr
+  omega
+
+/-- Theorem 16e: Fused single-`IADD3` last-block recovery (`p_epilogue_atom_1l_thresh_iadd3`):
+    subtracting `thresh = (nctaid - 1) * 2^24` directly from `old = thresh + prev`
+    and adding `loc` recovers `prev + loc` exactly with zero `0xFFFFFF` bitmask
+    and strictly fits in `u32` (`< 2^32`). -/
+theorem hist_v31_atom32_sub_thresh_exact (nctaid prev loc : Nat)
+    (hn2 : 2 ≤ nctaid) (hn256 : nctaid < 256) (hsum : prev + loc < 16777216) :
+    ((nctaid - 1) * 16777216 + prev) - (nctaid - 1) * 16777216 + loc = prev + loc ∧
+    (nctaid - 1) * 16777216 + prev + loc < 4294967296 := by
+  omega
+
+/-- Theorem 16f: True `u32` index fast-path no-overflow invariant (`m73`):
+    for `nvec < 2^31` (`size < 64 GiB`) and `nctaid < 65536` (`gstr = nctaid * 1024 < 2^26`),
+    every active loop index `idx < nvec` satisfies `idx + 2 * gstr < 2^32`, so all
+    vector index additions and loop-exit comparisons are exact in 32-bit unsigned arithmetic. -/
+theorem hist_v31_u32_idx_no_overflow (nvec nctaid idx : Nat)
+    (hnvec : nvec < 2147483648) (hncta : nctaid < 65536) (hidx : idx < nvec) :
+    idx + 2 * (nctaid * 1024) < 4294967296 := by
+  omega
+
+/-- Negative Control 16a: Using off-by-one threshold `nctaid * 2^24` instead of
+    `(nctaid - 1) * 2^24` fails to detect even the final CTA (`k = nctaid - 1`),
+    silently skipping the final output store and scratch reset. -/
+theorem hist_v23_neg_control_offbyone_thresh_never_triggers :
+    ∃ (nctaid k prev : Nat), 2 ≤ nctaid ∧ nctaid < 256 ∧ k = nctaid - 1 ∧
+      prev < 16777216 ∧ ¬ (k * 16777216 + prev ≥ nctaid * 16777216) :=
+  ⟨148, 147, 10485760, by decide, by decide, by decide, by decide, by decide⟩
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -2887,3 +2972,11 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.sort_wave4_neg_control_44reg_exceeds_3cta
 #print axioms OmegaKernelForgeInvariants.pdl_late_acqbulk_safety_and_overlap
 #print axioms OmegaKernelForgeInvariants.pdl_neg_control_red_before_wait_violates_init_order
+
+#print axioms OmegaKernelForgeInvariants.hist_v23_atom32_thresh_exact
+#print axioms OmegaKernelForgeInvariants.hist_v23_atom32_final_sum_exact
+#print axioms OmegaKernelForgeInvariants.hist_v23_atom64_thresh_exact
+#print axioms OmegaKernelForgeInvariants.hist_v23_wbal_rem_single_vector_bound
+#print axioms OmegaKernelForgeInvariants.hist_v31_atom32_sub_thresh_exact
+#print axioms OmegaKernelForgeInvariants.hist_v31_u32_idx_no_overflow
+#print axioms OmegaKernelForgeInvariants.hist_v23_neg_control_offbyone_thresh_never_triggers
