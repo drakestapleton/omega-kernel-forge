@@ -37,7 +37,6 @@
     mov.u32 %r_gdim, %nctaid.x;
     and.b32 %r_lane, %r_tid, 31;
     shr.u32 %r_warp, %r_tid, 5;
-
     mov.f64 %fd_acc, 0d0000000000000000;
 
     setp.eq.u64 %p0, %rd_n, 0;
@@ -152,31 +151,26 @@ L_unaligned_loop:
 
 L_reduce_cta:
     mov.f64 %fd_sum, %fd_acc;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 16, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
@@ -193,10 +187,8 @@ L_reduce_cta:
 
 L_after_smem_store:
     bar.sync 0;
-
     setp.ne.u32 %p0, %r_warp, 0;
     @%p0 bra L_wait_ticket;
-
     setp.lt.u32 %p1, %r_lane, 8;
     mov.f64 %fd_sum, 0d0000000000000000;
     @!%p1 bra L_warp0_shfl;
@@ -212,13 +204,11 @@ L_warp0_shfl:
     shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
@@ -227,7 +217,6 @@ L_warp0_shfl:
 
     setp.ne.u32 %p0, %r_tid, 0;
     @%p0 bra L_wait_ticket;
-
     cvt.u64.u32 %rd_off, %r_bid;
     shl.b64 %rd_off, %rd_off, 3;
     add.u64 %rd_addr, %rd_part, %rd_off;
@@ -269,25 +258,21 @@ L_final_warp:
     shfl.sync.down.b32 %r_shi, %r_hi, 16, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 8, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 8, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 4, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;
@@ -304,10 +289,8 @@ L_final_warp:
 
 L_final_after_store:
     bar.sync 0;
-
     setp.ne.u32 %p0, %r_warp, 0;
     @%p0 bra L_exit;
-
     setp.lt.u32 %p1, %r_lane, 8;
     mov.f64 %fd_sum, 0d0000000000000000;
     @!%p1 bra L_final_w0_shfl;
@@ -323,13 +306,11 @@ L_final_w0_shfl:
     shfl.sync.down.b32 %r_shi, %r_hi, 4, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 2, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 2, 31, 0xffffffff;
     mov.b64 %fd_other, {%r_slo, %r_shi};
     add.rn.f64 %fd_sum, %fd_sum, %fd_other;
-
     mov.b64 {%r_lo, %r_hi}, %fd_sum;
     shfl.sync.down.b32 %r_slo, %r_lo, 1, 31, 0xffffffff;
     shfl.sync.down.b32 %r_shi, %r_hi, 1, 31, 0xffffffff;

@@ -191,6 +191,475 @@ DONE:
     ret;
 }
 
+.visible .entry omega_grayscale_sm100a_m1(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+.maxnreg 48
+{
+    .reg .pred %p<7>;
+    .reg .b32  %r<33>;
+    .reg .u32  %u<10>;
+    .reg .u64  %rd<12>;
+    .reg .f32  %f<12>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u32 %u3, %u0, 5;
+    and.b32 %u4, %u0, 31;
+
+    // 8x contiguous chunk-per-warp (64 warps = 16384 px/CTA, zero div, immediate +24576/+8192!)
+    shr.u64 %rd3, %rd2, 8;
+    cvt.u64.u32 %rd4, %u1;
+    shl.b64 %rd7, %rd4, 6;
+    add.u64 %rd10, %rd7, 64;
+    min.u64 %rd10, %rd10, %rd3;
+    cvt.u64.u32 %rd5, %u3;
+    add.u64 %rd7, %rd7, %rd5;
+
+    setp.ge.u64 %p0, %rd7, %rd10;
+    @%p0 bra M1_TAIL;
+
+    sub.u64 %rd10, %rd10, %rd7;
+    sub.u64 %rd10, %rd10, 1;
+    shr.u64 %rd10, %rd10, 3;
+    add.u64 %rd10, %rd10, 1;
+    cvt.u32.u64 %u5, %rd10;
+
+    shl.b32 %u6, %u4, 5;
+    cvt.u64.u32 %rd5, %u6;
+    mul.lo.u64 %rd6, %rd7, 3072;
+    add.u64 %rd6, %rd6, %rd5;
+    add.u64 %rd6, %rd0, %rd6;
+    shl.b64 %rd8, %rd7, 10;
+    add.u64 %rd8, %rd8, %rd5;
+    add.u64 %rd8, %rd1, %rd8;
+
+    setp.eq.u32 %p1, %u4, 0;
+    mul.lo.u32 %u6, %u4, 43;
+    shr.u32 %u6, %u6, 7;
+    mul.lo.u32 %u7, %u6, 3;
+    sub.u32 %u7, %u4, %u7;
+    setp.eq.u32 %p2, %u7, 0;
+    setp.eq.u32 %p3, %u7, 1;
+
+M1_LOOP:
+    ld.global.cs.L2::256B.v8.b32 {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, [%rd6];
+    ld.global.cs.L2::256B.v8.b32 {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, [%rd6+1024];
+    ld.global.cs.L2::256B.v8.b32 {%r16,%r17,%r18,%r19,%r20,%r21,%r22,%r23}, [%rd6+2048];
+
+    add.u32 %u6, %u4, 1;
+    and.b32 %u6, %u6, 31;
+    selp.b32 %r30, %r8,  %r0, %p1;
+    selp.b32 %r31, %r9,  %r1, %p1;
+    shfl.sync.idx.b32 %r24, %r30, %u6, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r25, %r31, %u6, 31, 0xffffffff;
+    selp.b32 %r30, %r16, %r8, %p1;
+    selp.b32 %r31, %r17, %r9, %p1;
+    shfl.sync.idx.b32 %r26, %r30, %u6, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r27, %r31, %u6, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r28, %r16, %u6, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r29, %r17, %u6, 31, 0xffffffff;
+
+    // Compute Slot 2 and Slot 5 FIRST so %r24..%r29 die immediately (-6 peak regs -> 0 spill at .maxnreg 40!)
+    selp.b32 %r30, %r14, %r22, %p3; selp.b32 %r30, %r6,  %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r15, %r23, %p3; selp.b32 %r31, %r7,  %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r26, %r28, %p3; selp.b32 %r32, %r24, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f6, %f2, 0f3DE978D5; fma.rn.f32 %f6, %f1, 0f3F1645A2, %f6; fma.rn.f32 %f6, %f0, 0f3E99096C, %f6;
+
+    selp.b32 %r30, %r7,  %r15, %p3; selp.b32 %r30, %r23, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r24, %r26, %p3; selp.b32 %r31, %r28, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r25, %r27, %p3; selp.b32 %r32, %r29, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f9, %f2, 0f3DE978D5; fma.rn.f32 %f9, %f1, 0f3F1645A2, %f9; fma.rn.f32 %f9, %f0, 0f3E99096C, %f9;
+
+    selp.b32 %r30, %r8,  %r16, %p3; selp.b32 %r30, %r0, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r9,  %r17, %p3; selp.b32 %r31, %r1, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r10, %r18, %p3; selp.b32 %r32, %r2, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f4, %f2, 0f3DE978D5; fma.rn.f32 %f4, %f1, 0f3F1645A2, %f4; fma.rn.f32 %f4, %f0, 0f3E99096C, %f4;
+
+    selp.b32 %r30, %r11, %r19, %p3; selp.b32 %r30, %r3, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r12, %r20, %p3; selp.b32 %r31, %r4, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r13, %r21, %p3; selp.b32 %r32, %r5, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f5, %f2, 0f3DE978D5; fma.rn.f32 %f5, %f1, 0f3F1645A2, %f5; fma.rn.f32 %f5, %f0, 0f3E99096C, %f5;
+
+    selp.b32 %r30, %r1, %r9,  %p3; selp.b32 %r30, %r17, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r2, %r10, %p3; selp.b32 %r31, %r18, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r3, %r11, %p3; selp.b32 %r32, %r19, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f7, %f2, 0f3DE978D5; fma.rn.f32 %f7, %f1, 0f3F1645A2, %f7; fma.rn.f32 %f7, %f0, 0f3E99096C, %f7;
+
+    selp.b32 %r30, %r4, %r12, %p3; selp.b32 %r30, %r20, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r5, %r13, %p3; selp.b32 %r31, %r21, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r6, %r14, %p3; selp.b32 %r32, %r22, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f8, %f2, 0f3DE978D5; fma.rn.f32 %f8, %f1, 0f3F1645A2, %f8; fma.rn.f32 %f8, %f0, 0f3E99096C, %f8;
+
+    selp.b32 %r30, %r18, %r2, %p3; selp.b32 %r30, %r10, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r19, %r3, %p3; selp.b32 %r31, %r11, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r20, %r4, %p3; selp.b32 %r32, %r12, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f10, %f2, 0f3DE978D5; fma.rn.f32 %f10, %f1, 0f3F1645A2, %f10; fma.rn.f32 %f10, %f0, 0f3E99096C, %f10;
+
+    selp.b32 %r30, %r21, %r5, %p3; selp.b32 %r30, %r13, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r22, %r6, %p3; selp.b32 %r31, %r14, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r23, %r7, %p3; selp.b32 %r32, %r15, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f11, %f2, 0f3DE978D5; fma.rn.f32 %f11, %f1, 0f3F1645A2, %f11; fma.rn.f32 %f11, %f0, 0f3E99096C, %f11;
+
+    mul.lo.u32 %u6, %u4, 3;
+    and.b32 %u7, %u6, 31;
+    add.u32 %u8, %u6, 1; and.b32 %u8, %u8, 31;
+    add.u32 %u9, %u6, 2; and.b32 %u9, %u9, 31;
+
+    mov.b32 %r8,  %f4;  mov.b32 %r9,  %f5;  mov.b32 %r10, %f6;
+    mov.b32 %r11, %f7;  mov.b32 %r12, %f8;  mov.b32 %r13, %f9;
+    mov.b32 %r14, %f10; mov.b32 %r15, %f11;
+
+    shfl.sync.idx.b32 %r0, %r8,  %u7, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r1, %r9,  %u7, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r2, %r10, %u7, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r3, %r11, %u8, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r4, %r12, %u8, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r5, %r13, %u8, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r6, %r14, %u9, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r7, %r15, %u9, 31, 0xffffffff;
+
+    createpolicy.fractional.L2::evict_first.b64 %rd11;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd8], {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, %rd11;
+    add.u64 %rd6, %rd6, 24576;
+    add.u64 %rd8, %rd8, 8192;
+    sub.u32 %u5, %u5, 1;
+    setp.ne.u32 %p0, %u5, 0;
+    @%p0 bra M1_LOOP;
+
+M1_TAIL:
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u32 %u3, %u0, 5;
+    and.b32 %u4, %u0, 31;
+    or.b32 %u6, %u1, %u3;
+    setp.ne.u32 %p4, %u6, 0;
+    @%p4 bra M1_DONE;
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+    shr.u64 %rd3, %rd2, 8;
+    shl.b64 %rd4, %rd3, 8;
+    sub.u64 %rd5, %rd2, %rd4;
+    setp.eq.u64 %p5, %rd5, 0;
+    @%p5 bra M1_DONE;
+    cvt.u64.u32 %rd6, %u4;
+M1_TLOOP:
+    setp.ge.u64 %p6, %rd6, %rd5;
+    @%p6 bra M1_DONE;
+    add.u64 %rd7, %rd4, %rd6;
+    mul.lo.u64 %rd8, %rd7, 12;
+    add.u64 %rd8, %rd0, %rd8;
+    ld.global.cs.f32 %f0, [%rd8];
+    ld.global.cs.f32 %f1, [%rd8+4];
+    ld.global.cs.f32 %f2, [%rd8+8];
+    mul.f32    %f4, %f2, 0f3DE978D5;
+    fma.rn.f32 %f4, %f1, 0f3F1645A2, %f4;
+    fma.rn.f32 %f4, %f0, 0f3E99096C, %f4;
+    shl.b64 %rd9, %rd7, 2;
+    add.u64 %rd9, %rd1, %rd9;
+    st.global.f32 [%rd9], %f4;
+    add.u64 %rd6, %rd6, 32;
+    bra M1_TLOOP;
+
+M1_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m2(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .reg .pred %p<8>;
+    .reg .b32  %r<64>;
+    .reg .u32  %u<14>;
+    .reg .u64  %rd<20>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u32 %u2, %u0, 5;
+    and.b32 %u3, %u0, 31;
+
+    // Each CTA processes 2x8 = 16 warps (4096 pixels): w0 = ctaid*16 + w_cta, w1 = w0 + 8
+    shr.u64 %rd3, %rd2, 8;
+    cvt.u64.u32 %rd4, %u1;
+    shl.b64 %rd4, %rd4, 4;
+    cvt.u64.u32 %rd5, %u2;
+    add.u64 %rd4, %rd4, %rd5;
+    add.u64 %rd9, %rd4, 8;
+
+    createpolicy.fractional.L2::evict_first.b64 %rd10;
+
+    setp.ge.u64 %p0, %rd9, %rd3;
+    @%p0 bra M2_PARTIAL;
+
+    shl.b32 %u4, %u3, 5;
+    cvt.u64.u32 %rd7, %u4;
+    mul.lo.u64 %rd6, %rd4, 3072;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd0, %rd6;
+    shl.b64 %rd8, %rd4, 10;
+    add.u64 %rd8, %rd8, %rd7;
+    add.u64 %rd8, %rd1, %rd8;
+
+    // Software-pipelined 6x LDG.256 (chunk 0 + chunk 1 in flight simultaneously!)
+    ld.global.cs.L2::256B.v8.b32 {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, [%rd6];
+    ld.global.cs.L2::256B.v8.b32 {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, [%rd6+1024];
+    ld.global.cs.L2::256B.v8.b32 {%r16,%r17,%r18,%r19,%r20,%r21,%r22,%r23}, [%rd6+2048];
+    ld.global.cs.L2::256B.v8.b32 {%r36,%r37,%r38,%r39,%r40,%r41,%r42,%r43}, [%rd6+24576];
+    ld.global.cs.L2::256B.v8.b32 {%r44,%r45,%r46,%r47,%r48,%r49,%r50,%r51}, [%rd6+25600];
+    ld.global.cs.L2::256B.v8.b32 {%r52,%r53,%r54,%r55,%r56,%r57,%r58,%r59}, [%rd6+26624];
+
+    add.u32 %u5, %u3, 1;
+    and.b32 %u5, %u5, 31;
+    setp.eq.u32 %p1, %u3, 0;
+    mul.lo.u32 %u6, %u3, 43;
+    shr.u32 %u6, %u6, 7;
+    mul.lo.u32 %u7, %u6, 3;
+    sub.u32 %u7, %u3, %u7;
+    setp.eq.u32 %p2, %u7, 0;
+    setp.eq.u32 %p3, %u7, 1;
+    mul.lo.u32 %u8, %u3, 3;
+    and.b32 %u9, %u8, 31;
+    add.u32 %u10, %u8, 1; and.b32 %u10, %u10, 31;
+    add.u32 %u11, %u8, 2; and.b32 %u11, %u11, 31;
+    mov.f32 %f12, 0f3E99096C;
+    mov.f32 %f13, 0f3F1645A2;
+    mov.f32 %f14, 0f3DE978D5;
+
+    // Chunk 0: 6x boundary shfl + 8x FMA + 8x output shfl + STG.256 (L2::evict_first)
+    selp.b32 %r30, %r8,  %r0, %p1; selp.b32 %r31, %r9,  %r1, %p1;
+    shfl.sync.idx.b32 %r24, %r30, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r25, %r31, %u5, 31, 0xffffffff;
+    selp.b32 %r30, %r16, %r8, %p1; selp.b32 %r31, %r17, %r9, %p1;
+    shfl.sync.idx.b32 %r26, %r30, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r27, %r31, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r28, %r16, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r29, %r17, %u5, 31, 0xffffffff;
+
+    selp.b32 %r30, %r8,  %r16, %p3; selp.b32 %r30, %r0, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r9,  %r17, %p3; selp.b32 %r31, %r1, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r10, %r18, %p3; selp.b32 %r32, %r2, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f4, %f2, %f14; fma.rn.f32 %f4, %f1, %f13, %f4; fma.rn.f32 %f4, %f0, %f12, %f4;
+    selp.b32 %r30, %r11, %r19, %p3; selp.b32 %r30, %r3, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r12, %r20, %p3; selp.b32 %r31, %r4, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r13, %r21, %p3; selp.b32 %r32, %r5, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f5, %f2, %f14; fma.rn.f32 %f5, %f1, %f13, %f5; fma.rn.f32 %f5, %f0, %f12, %f5;
+    selp.b32 %r30, %r14, %r22, %p3; selp.b32 %r30, %r6, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r15, %r23, %p3; selp.b32 %r31, %r7, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r26, %r28, %p3; selp.b32 %r32, %r24, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f6, %f2, %f14; fma.rn.f32 %f6, %f1, %f13, %f6; fma.rn.f32 %f6, %f0, %f12, %f6;
+    selp.b32 %r30, %r1, %r9,  %p3; selp.b32 %r30, %r17, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r2, %r10, %p3; selp.b32 %r31, %r18, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r3, %r11, %p3; selp.b32 %r32, %r19, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f7, %f2, %f14; fma.rn.f32 %f7, %f1, %f13, %f7; fma.rn.f32 %f7, %f0, %f12, %f7;
+    selp.b32 %r30, %r4, %r12, %p3; selp.b32 %r30, %r20, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r5, %r13, %p3; selp.b32 %r31, %r21, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r6, %r14, %p3; selp.b32 %r32, %r22, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f8, %f2, %f14; fma.rn.f32 %f8, %f1, %f13, %f8; fma.rn.f32 %f8, %f0, %f12, %f8;
+    selp.b32 %r30, %r7,  %r15, %p3; selp.b32 %r30, %r23, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r24, %r26, %p3; selp.b32 %r31, %r28, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r25, %r27, %p3; selp.b32 %r32, %r29, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f9, %f2, %f14; fma.rn.f32 %f9, %f1, %f13, %f9; fma.rn.f32 %f9, %f0, %f12, %f9;
+    selp.b32 %r30, %r18, %r2, %p3; selp.b32 %r30, %r10, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r19, %r3, %p3; selp.b32 %r31, %r11, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r20, %r4, %p3; selp.b32 %r32, %r12, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f10, %f2, %f14; fma.rn.f32 %f10, %f1, %f13, %f10; fma.rn.f32 %f10, %f0, %f12, %f10;
+    selp.b32 %r30, %r21, %r5, %p3; selp.b32 %r30, %r13, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r22, %r6, %p3; selp.b32 %r31, %r14, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r23, %r7, %p3; selp.b32 %r32, %r15, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f11, %f2, %f14; fma.rn.f32 %f11, %f1, %f13, %f11; fma.rn.f32 %f11, %f0, %f12, %f11;
+    mov.b32 %r8, %f4; mov.b32 %r9, %f5; mov.b32 %r10, %f6; mov.b32 %r11, %f7;
+    mov.b32 %r12, %f8; mov.b32 %r13, %f9; mov.b32 %r14, %f10; mov.b32 %r15, %f11;
+    shfl.sync.idx.b32 %r0, %r8,  %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r1, %r9,  %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r2, %r10, %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r3, %r11, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r4, %r12, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r5, %r13, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r6, %r14, %u11, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r7, %r15, %u11, 31, 0xffffffff;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd8], {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, %rd10;
+
+    // Chunk 1: already in %r36..%r59! 6x boundary shfl + 8x FMA + 8x output shfl + STG.256
+    selp.b32 %r30, %r44, %r36, %p1; selp.b32 %r31, %r45, %r37, %p1;
+    shfl.sync.idx.b32 %r24, %r30, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r25, %r31, %u5, 31, 0xffffffff;
+    selp.b32 %r30, %r52, %r44, %p1; selp.b32 %r31, %r53, %r45, %p1;
+    shfl.sync.idx.b32 %r26, %r30, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r27, %r31, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r28, %r52, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r29, %r53, %u5, 31, 0xffffffff;
+    selp.b32 %r30, %r44, %r52, %p3; selp.b32 %r30, %r36, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r45, %r53, %p3; selp.b32 %r31, %r37, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r46, %r54, %p3; selp.b32 %r32, %r38, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f4, %f2, %f14; fma.rn.f32 %f4, %f1, %f13, %f4; fma.rn.f32 %f4, %f0, %f12, %f4;
+    selp.b32 %r30, %r47, %r55, %p3; selp.b32 %r30, %r39, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r48, %r56, %p3; selp.b32 %r31, %r40, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r49, %r57, %p3; selp.b32 %r32, %r41, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f5, %f2, %f14; fma.rn.f32 %f5, %f1, %f13, %f5; fma.rn.f32 %f5, %f0, %f12, %f5;
+    selp.b32 %r30, %r50, %r58, %p3; selp.b32 %r30, %r42, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r51, %r59, %p3; selp.b32 %r31, %r43, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r26, %r28, %p3; selp.b32 %r32, %r24, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f6, %f2, %f14; fma.rn.f32 %f6, %f1, %f13, %f6; fma.rn.f32 %f6, %f0, %f12, %f6;
+    selp.b32 %r30, %r37, %r45, %p3; selp.b32 %r30, %r53, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r38, %r46, %p3; selp.b32 %r31, %r54, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r39, %r47, %p3; selp.b32 %r32, %r55, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f7, %f2, %f14; fma.rn.f32 %f7, %f1, %f13, %f7; fma.rn.f32 %f7, %f0, %f12, %f7;
+    selp.b32 %r30, %r40, %r48, %p3; selp.b32 %r30, %r56, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r41, %r49, %p3; selp.b32 %r31, %r57, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r42, %r50, %p3; selp.b32 %r32, %r58, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f8, %f2, %f14; fma.rn.f32 %f8, %f1, %f13, %f8; fma.rn.f32 %f8, %f0, %f12, %f8;
+    selp.b32 %r30, %r43, %r51, %p3; selp.b32 %r30, %r59, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r24, %r26, %p3; selp.b32 %r31, %r28, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r25, %r27, %p3; selp.b32 %r32, %r29, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f9, %f2, %f14; fma.rn.f32 %f9, %f1, %f13, %f9; fma.rn.f32 %f9, %f0, %f12, %f9;
+    selp.b32 %r30, %r54, %r38, %p3; selp.b32 %r30, %r46, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r55, %r39, %p3; selp.b32 %r31, %r47, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r56, %r40, %p3; selp.b32 %r32, %r48, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f10, %f2, %f14; fma.rn.f32 %f10, %f1, %f13, %f10; fma.rn.f32 %f10, %f0, %f12, %f10;
+    selp.b32 %r30, %r57, %r41, %p3; selp.b32 %r30, %r49, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r58, %r42, %p3; selp.b32 %r31, %r50, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r59, %r43, %p3; selp.b32 %r32, %r51, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f11, %f2, %f14; fma.rn.f32 %f11, %f1, %f13, %f11; fma.rn.f32 %f11, %f0, %f12, %f11;
+    mov.b32 %r8, %f4; mov.b32 %r9, %f5; mov.b32 %r10, %f6; mov.b32 %r11, %f7;
+    mov.b32 %r12, %f8; mov.b32 %r13, %f9; mov.b32 %r14, %f10; mov.b32 %r15, %f11;
+    shfl.sync.idx.b32 %r0, %r8,  %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r1, %r9,  %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r2, %r10, %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r3, %r11, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r4, %r12, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r5, %r13, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r6, %r14, %u11, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r7, %r15, %u11, 31, 0xffffffff;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd8+8192], {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, %rd10;
+    ret;
+
+M2_PARTIAL:
+    mov.f32 %f12, 0f3E99096C;
+    mov.f32 %f13, 0f3F1645A2;
+    mov.f32 %f14, 0f3DE978D5;
+    setp.ge.u64 %p4, %rd4, %rd3;
+    @%p4 bra M2_TAIL_CHK;
+    shl.b32 %u4, %u3, 5;
+    cvt.u64.u32 %rd7, %u4;
+    mul.lo.u64 %rd6, %rd4, 3072;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd0, %rd6;
+    shl.b64 %rd8, %rd4, 10;
+    add.u64 %rd8, %rd8, %rd7;
+    add.u64 %rd8, %rd1, %rd8;
+    ld.global.cs.L2::256B.v8.b32 {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, [%rd6];
+    ld.global.cs.L2::256B.v8.b32 {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, [%rd6+1024];
+    ld.global.cs.L2::256B.v8.b32 {%r16,%r17,%r18,%r19,%r20,%r21,%r22,%r23}, [%rd6+2048];
+    add.u32 %u5, %u3, 1; and.b32 %u5, %u5, 31;
+    setp.eq.u32 %p1, %u3, 0;
+    mul.lo.u32 %u6, %u3, 43; shr.u32 %u6, %u6, 7;
+    mul.lo.u32 %u7, %u6, 3; sub.u32 %u7, %u3, %u7;
+    setp.eq.u32 %p2, %u7, 0; setp.eq.u32 %p3, %u7, 1;
+    mul.lo.u32 %u8, %u3, 3;
+    and.b32 %u9, %u8, 31;
+    add.u32 %u10, %u8, 1; and.b32 %u10, %u10, 31;
+    add.u32 %u11, %u8, 2; and.b32 %u11, %u11, 31;
+    selp.b32 %r30, %r8,  %r0, %p1; selp.b32 %r31, %r9,  %r1, %p1;
+    shfl.sync.idx.b32 %r24, %r30, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r25, %r31, %u5, 31, 0xffffffff;
+    selp.b32 %r30, %r16, %r8, %p1; selp.b32 %r31, %r17, %r9, %p1;
+    shfl.sync.idx.b32 %r26, %r30, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r27, %r31, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r28, %r16, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r29, %r17, %u5, 31, 0xffffffff;
+    selp.b32 %r30, %r8,  %r16, %p3; selp.b32 %r30, %r0, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r9,  %r17, %p3; selp.b32 %r31, %r1, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r10, %r18, %p3; selp.b32 %r32, %r2, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f4, %f2, %f14; fma.rn.f32 %f4, %f1, %f13, %f4; fma.rn.f32 %f4, %f0, %f12, %f4;
+    selp.b32 %r30, %r11, %r19, %p3; selp.b32 %r30, %r3, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r12, %r20, %p3; selp.b32 %r31, %r4, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r13, %r21, %p3; selp.b32 %r32, %r5, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f5, %f2, %f14; fma.rn.f32 %f5, %f1, %f13, %f5; fma.rn.f32 %f5, %f0, %f12, %f5;
+    selp.b32 %r30, %r14, %r22, %p3; selp.b32 %r30, %r6, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r15, %r23, %p3; selp.b32 %r31, %r7, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r26, %r28, %p3; selp.b32 %r32, %r24, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f6, %f2, %f14; fma.rn.f32 %f6, %f1, %f13, %f6; fma.rn.f32 %f6, %f0, %f12, %f6;
+    selp.b32 %r30, %r1, %r9,  %p3; selp.b32 %r30, %r17, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r2, %r10, %p3; selp.b32 %r31, %r18, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r3, %r11, %p3; selp.b32 %r32, %r19, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f7, %f2, %f14; fma.rn.f32 %f7, %f1, %f13, %f7; fma.rn.f32 %f7, %f0, %f12, %f7;
+    selp.b32 %r30, %r4, %r12, %p3; selp.b32 %r30, %r20, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r5, %r13, %p3; selp.b32 %r31, %r21, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r6, %r14, %p3; selp.b32 %r32, %r22, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f8, %f2, %f14; fma.rn.f32 %f8, %f1, %f13, %f8; fma.rn.f32 %f8, %f0, %f12, %f8;
+    selp.b32 %r30, %r7,  %r15, %p3; selp.b32 %r30, %r23, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r24, %r26, %p3; selp.b32 %r31, %r28, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r25, %r27, %p3; selp.b32 %r32, %r29, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f9, %f2, %f14; fma.rn.f32 %f9, %f1, %f13, %f9; fma.rn.f32 %f9, %f0, %f12, %f9;
+    selp.b32 %r30, %r18, %r2, %p3; selp.b32 %r30, %r10, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r19, %r3, %p3; selp.b32 %r31, %r11, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r20, %r4, %p3; selp.b32 %r32, %r12, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f10, %f2, %f14; fma.rn.f32 %f10, %f1, %f13, %f10; fma.rn.f32 %f10, %f0, %f12, %f10;
+    selp.b32 %r30, %r21, %r5, %p3; selp.b32 %r30, %r13, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r22, %r6, %p3; selp.b32 %r31, %r14, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r23, %r7, %p3; selp.b32 %r32, %r15, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f11, %f2, %f14; fma.rn.f32 %f11, %f1, %f13, %f11; fma.rn.f32 %f11, %f0, %f12, %f11;
+    mov.b32 %r8, %f4; mov.b32 %r9, %f5; mov.b32 %r10, %f6; mov.b32 %r11, %f7;
+    mov.b32 %r12, %f8; mov.b32 %r13, %f9; mov.b32 %r14, %f10; mov.b32 %r15, %f11;
+    shfl.sync.idx.b32 %r0, %r8,  %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r1, %r9,  %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r2, %r10, %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r3, %r11, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r4, %r12, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r5, %r13, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r6, %r14, %u11, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r7, %r15, %u11, 31, 0xffffffff;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd8], {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, %rd10;
+
+M2_TAIL_CHK:
+    setp.eq.u64 %p5, %rd4, %rd3;
+    setp.eq.u64 %p6, %rd9, %rd3;
+    or.pred %p5, %p5, %p6;
+    @!%p5 bra M2_DONE;
+    shl.b64 %rd13, %rd3, 8;
+    sub.u64 %rd14, %rd2, %rd13;
+    setp.eq.u64 %p6, %rd14, 0;
+    @%p6 bra M2_DONE;
+    cvt.u64.u32 %rd15, %u3;
+M2_TLOOP:
+    setp.ge.u64 %p7, %rd15, %rd14;
+    @%p7 bra M2_DONE;
+    add.u64 %rd16, %rd13, %rd15;
+    mul.lo.u64 %rd17, %rd16, 12;
+    add.u64 %rd17, %rd0, %rd17;
+    ld.global.cs.f32 %f0, [%rd17];
+    ld.global.cs.f32 %f1, [%rd17+4];
+    ld.global.cs.f32 %f2, [%rd17+8];
+    mul.f32    %f4, %f2, %f14;
+    fma.rn.f32 %f4, %f1, %f13, %f4;
+    fma.rn.f32 %f4, %f0, %f12, %f4;
+    shl.b64 %rd18, %rd16, 2;
+    add.u64 %rd18, %rd1, %rd18;
+    st.global.f32 [%rd18], %f4;
+    add.u64 %rd15, %rd15, 32;
+    bra M2_TLOOP;
+
+M2_DONE:
+    ret;
+}
+
 .visible .entry omega_grayscale_scalar(
     .param .u64 param_x,
     .param .u64 param_y,

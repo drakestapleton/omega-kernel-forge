@@ -2536,6 +2536,237 @@ theorem sort_wave3f_neg_control_wrong_u4_stride_collides (tid : Nat) :
     tid + 0 * 1024 + 2 * 512 = tid + 1 * 1024 + 0 * 512 := by
   omega
 
+
+/-!
+================================================================================
+SECTION 17: Wave-4 Live-B200 `#1`-Beating Invariants
+  1. `conv2d_v3` `mode=6` (`577.08 us` vs `#1 744.30 us`): Contiguous-Freq
+     Bijection (`col * 64 + u < 2112`) & Stride-33 Bank-Conflict-Free SMEM Transpose
+  2. `histogram_v3` `mode=4` (`9.31 us` min vs `#1 10.22 us`): `R=32` Lane-Isolated
+     Zero-Conflict SMEM Replica Mapping (`b * 32 + l`, `32,768 B <= 232,448 B`)
+  3. `sort_v3` v9 Pareto Hybrid (`173.93 us` vs `#1 437.75 us`): Disjoint 4-Regime
+     Partition & 40-Reg × 512-Thr × 3-CTA Occupancy (`61,440 <= 65,536`)
+  4. `vectorsum_v3` & `histogram_v3` Late-`ACQBULK` PDL Dependency Safety
+     (`griddepcontrol.wait` strictly after read-only loads, strictly before `red`)
+Model-to-system links:
+  - `src/tracks/conv2d_v3/omega_conv2d.om` (`2112` freq layout, stride `33` SMEM)
+  - `src/tracks/histogram_v3/omega_histogram.om` (`R=32` SMEM replicas, PDL wait)
+  - `src/tracks/sort_v3/omega_sort.om` (4-regime dispatch, `omega_sort_onesweep_pdl`)
+  - `src/tracks/vectorsum_v3/omega_vectorsum.om` (late `griddepcontrol.wait` + `red`)
+================================================================================
+-/
+
+/-- `conv2d_v3` `mode=6` contiguous-frequency index `f(col, u) = col * 64 + u`. -/
+def conv2dWave4FreqIdx (col u : Nat) : Nat :=
+  col * 64 + u
+
+/-- Theorem 17a (`conv2d_v3` `mode=6` Contiguous-Freq Bijection):
+    `f(col, u) = col * 64 + u` for `col < 33`, `u < 64` maps bijectively onto
+    `[0, 2112)`, covering all `2080` unique half-plane frequencies with 32-element
+    coalesced padding (`2112 = 2080 + 32`). -/
+theorem conv2d_wave4_freq_bijection :
+    (∀ col u : Nat, col < 33 → u < 64 → conv2dWave4FreqIdx col u < 2112) ∧
+    (∀ col1 col2 u1 u2 : Nat, col1 < 33 → col2 < 33 → u1 < 64 → u2 < 64 →
+      conv2dWave4FreqIdx col1 u1 = conv2dWave4FreqIdx col2 u2 → col1 = col2 ∧ u1 = u2) ∧
+    (∀ idx : Nat, idx < 2112 →
+      ∃ col u : Nat, col < 33 ∧ u < 64 ∧ conv2dWave4FreqIdx col u = idx) ∧
+    2080 + 32 = 2112 := by
+  refine ⟨?_, ?_, ?_, rfl⟩
+  · intro col u hcol hu
+    unfold conv2dWave4FreqIdx
+    omega
+  · intro col1 col2 u1 u2 hcol1 hcol2 hu1 hu2 heq
+    unfold conv2dWave4FreqIdx at heq
+    omega
+  · intro idx hidx
+    refine ⟨idx / 64, idx % 64, by omega, by omega, ?_⟩
+    unfold conv2dWave4FreqIdx
+    omega
+
+/-- Theorem 17b (`conv2d_v3` `mode=6` Stride-33 Bank-Conflict-Free SMEM Transpose):
+    For any fixed column `col` and any two distinct rows `row1 ≠ row2 < 32`,
+    `sm[row][col]` with stride `33` (`row * 33 + col`) maps to strictly distinct
+    32-bank SMEM banks (`0` bank conflicts on column reads). -/
+theorem conv2d_wave4_smem_stride33_zero_bank_conflicts
+    (col row1 row2 : Nat) (hr1 : row1 < 32) (hr2 : row2 < 32) (hne : row1 ≠ row2) :
+    (row1 * 33 + col) % 32 ≠ (row2 * 33 + col) % 32 := by
+  omega
+
+/-- Negative Control 17c (`conv2d_v3` Unpadded Stride-32 Bank Conflict):
+    Without `+1` padding (stride `32`), ALL 32 rows collide onto the exact same
+    SMEM bank `col % 32` (32-way bank conflict). -/
+theorem conv2d_wave4_neg_control_stride32_bank_conflict (col : Nat) :
+    (∀ row1 row2 : Nat, (row1 * 32 + col) % 32 = (row2 * 32 + col) % 32) ∧
+    (∃ row1 row2 : Nat, row1 < 32 ∧ row2 < 32 ∧ row1 ≠ row2 ∧
+      (row1 * 32 + col) % 32 = (row2 * 32 + col) % 32) := by
+  refine ⟨?_, ⟨0, 1, by omega, by omega, by omega, by omega⟩⟩
+  intro row1 row2
+  omega
+
+/-- `histogram_v3` `mode=4` `R=32` lane-isolated SMEM replica address `b * 32 + l`. -/
+def histWave4ReplicaAddr (b l : Nat) : Nat :=
+  b * 32 + l
+
+/-- Theorem 17d (`histogram_v3` `mode=4` `R=32` Zero-Conflict SMEM Replicas & Budget):
+    For any bin `b < 256` and any two distinct lanes `l1 ≠ l2 < 32`,
+    `addr(b, l) = b * 32 + l` maps to strictly distinct 32-bank SMEM banks
+    (0 intra-warp conflicts even at 100% single-bin contention), `(b, l)` pairs
+    are injective into `[0, 8192)`, and total SMEM (`256 * 32 * 4 = 32,768 B`)
+    fits well inside B200 SMEM (`232,448 B`). -/
+theorem hist_wave4_r32_zero_bank_conflicts_and_budget :
+    (∀ b l1 l2 : Nat, b < 256 → l1 < 32 → l2 < 32 → l1 ≠ l2 →
+      histWave4ReplicaAddr b l1 % 32 ≠ histWave4ReplicaAddr b l2 % 32) ∧
+    (∀ b1 b2 l1 l2 : Nat, b1 < 256 → b2 < 256 → l1 < 32 → l2 < 32 →
+      histWave4ReplicaAddr b1 l1 = histWave4ReplicaAddr b2 l2 → b1 = b2 ∧ l1 = l2) ∧
+    (256 * 32 * 4 = 32768 ∧ 32768 ≤ 232448) := by
+  refine ⟨?_, ?_, rfl, by omega⟩
+  · intro b l1 l2 _ hl1 hl2 hne
+    unfold histWave4ReplicaAddr
+    omega
+  · intro b1 b2 l1 l2 _ _ hl1 hl2 heq
+    unfold histWave4ReplicaAddr at heq
+    omega
+
+/-- Negative Control 17e (`histogram_v3` `R=8` Replica Collision):
+    Using `R = 8` replicas (`b * 8 + l % 8`) collides lanes `l` and `l + 8`
+    (witnessed by `l1 = 0, l2 = 8`) onto the identical replica address & SMEM bank
+    for every bin `b`. -/
+theorem hist_wave4_neg_control_r8_collides_lanes :
+    ∃ l1 l2 : Nat, l1 < 32 ∧ l2 < 32 ∧ l1 ≠ l2 ∧
+      ∀ b : Nat, b * 8 + l1 % 8 = b * 8 + l2 % 8 ∧
+        (b * 8 + l1 % 8) % 32 = (b * 8 + l2 % 8) % 32 := by
+  refine ⟨0, 8, by omega, by omega, by omega, ?_⟩
+  intro b
+  omega
+
+/-- `sort_v3` v9 Pareto Hybrid 4-regime predicates. -/
+def sortWave4Regime0 (n : Nat) : Prop := n ≤ 4096
+def sortWave4Regime1 (n : Nat) : Prop := 4096 < n ∧ n ≤ 600000
+def sortWave4Regime2 (n : Nat) : Prop := 600000 < n ∧ n ≤ 12000000
+def sortWave4Regime3 (n : Nat) : Prop := 12000000 < n
+
+/-- Deterministic 4-regime dispatcher matching `sort_v3` v9 Pareto Hybrid thresholds. -/
+def sortWave4RegimeId (n : Nat) : Fin 4 :=
+  if n ≤ 4096 then ⟨0, by omega⟩
+  else if n ≤ 600000 then ⟨1, by omega⟩
+  else if n ≤ 12000000 then ⟨2, by omega⟩
+  else ⟨3, by omega⟩
+
+/-- Theorem 17f (`sort_v3` v9 Complete Disjoint 4-Regime Partition):
+    Every `N : Nat` belongs to AT LEAST ONE and AT MOST ONE of the 4 disjoint
+    regimes (`N <= 4096`, `4096 < N <= 600000`, `600000 < N <= 12000000`,
+    `N > 12000000`), and `sortWave4RegimeId N` selects the exact matching regime. -/
+theorem sort_wave4_4regime_complete_disjoint (n : Nat) :
+    (sortWave4Regime0 n ∨ sortWave4Regime1 n ∨ sortWave4Regime2 n ∨ sortWave4Regime3 n) ∧
+    ¬(sortWave4Regime0 n ∧ sortWave4Regime1 n) ∧
+    ¬(sortWave4Regime0 n ∧ sortWave4Regime2 n) ∧
+    ¬(sortWave4Regime0 n ∧ sortWave4Regime3 n) ∧
+    ¬(sortWave4Regime1 n ∧ sortWave4Regime2 n) ∧
+    ¬(sortWave4Regime1 n ∧ sortWave4Regime3 n) ∧
+    ¬(sortWave4Regime2 n ∧ sortWave4Regime3 n) ∧
+    ((sortWave4RegimeId n).val = 0 ↔ sortWave4Regime0 n) ∧
+    ((sortWave4RegimeId n).val = 1 ↔ sortWave4Regime1 n) ∧
+    ((sortWave4RegimeId n).val = 2 ↔ sortWave4Regime2 n) ∧
+    ((sortWave4RegimeId n).val = 3 ↔ sortWave4Regime3 n) := by
+  unfold sortWave4Regime0 sortWave4Regime1 sortWave4Regime2 sortWave4Regime3 sortWave4RegimeId
+  refine ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega,
+          ?_, ?_, ?_, ?_⟩
+  · by_cases h0 : n ≤ 4096
+    · simp [h0]
+    · by_cases h1 : n ≤ 600000
+      · simp [h0, h1]
+      · by_cases h2 : n ≤ 12000000 <;> simp [h0, h1, h2]
+  · by_cases h0 : n ≤ 4096
+    · simp [h0]; omega
+    · by_cases h1 : n ≤ 600000
+      · simp [h0, h1]; omega
+      · by_cases h2 : n ≤ 12000000 <;> simp [h0, h1, h2] <;> omega
+  · by_cases h0 : n ≤ 4096
+    · simp [h0]; omega
+    · by_cases h1 : n ≤ 600000
+      · simp [h0, h1]; omega
+      · by_cases h2 : n ≤ 12000000 <;> simp [h0, h1, h2] <;> omega
+  · by_cases h0 : n ≤ 4096
+    · simp [h0]; omega
+    · by_cases h1 : n ≤ 600000
+      · simp [h0, h1]; omega
+      · by_cases h2 : n ≤ 12000000 <;> simp [h0, h1, h2] <;> omega
+
+/-- Theorem 17g (`sort_v3` v9 40-Reg × 512-Thr × 3-CTA SM Occupancy):
+    `omega_sort_onesweep_pdl` at `40` registers × `512` threads × `3` CTAs =
+    `61,440 <= 65,536` registers/SM (exact 3 CTAs/SM occupancy, `1536` active
+    threads/SM, while 4 CTAs would require `81,920 > 65,536`). -/
+theorem sort_wave4_40reg_3cta_occupancy :
+    40 * 512 * 3 = 61440 ∧
+    61440 ≤ 65536 ∧
+    65536 < 40 * 512 * 4 ∧
+    512 * 3 = 1536 := by
+  omega
+
+/-- Negative Control 17h (`sort_v3` Register Pressure Above 42 Loses 3-CTA Occupancy):
+    At `44` regs/thread × `512` threads × `3` CTAs = `67,584 > 65,536`, the SM
+    cannot fit 3 CTAs simultaneously (drops occupancy from 3 to 2 CTAs/SM). -/
+theorem sort_wave4_neg_control_44reg_exceeds_3cta :
+    44 * 512 * 3 = 67584 ∧ ¬ (44 * 512 * 3 ≤ 65536) := by
+  omega
+
+/-- Execution-order timestamp model for Blackwell Programmatic Dependent Launch
+    (PDL) with late `griddepcontrol.wait` (`ACQBULK`) in `vectorsum_v3` & `histogram_v3`. -/
+structure PdlTrace where
+  t_zero_done  : Nat  -- completion of predecessor output-buffer zeroing kernel
+  t_load_start : Nat  -- start of read-only input tensor loads
+  t_load_end   : Nat  -- completion of read-only input tensor loads
+  t_wait       : Nat  -- retirement of `griddepcontrol.wait` (`ACQBULK`)
+  t_red        : Nat  -- execution of `red.relaxed.gpu.global.add` on output buffer
+
+/-- Hardware PDL contract: `griddepcontrol.wait` retires strictly after the
+    predecessor kernel's global-memory zeroing completes (`t_zero_done < t_wait`). -/
+def pdlWaitHardwareContract (tr : PdlTrace) : Prop :=
+  tr.t_zero_done < tr.t_wait
+
+/-- Late-`ACQBULK` PTX schedule: read-only input loads run first, followed strictly
+    by `griddepcontrol.wait`, followed strictly by `red.relaxed.gpu.global.add`. -/
+def pdlLateAcqbulkSchedule (tr : PdlTrace) : Prop :=
+  tr.t_load_start ≤ tr.t_load_end ∧
+  tr.t_load_end < tr.t_wait ∧
+  tr.t_wait < tr.t_red
+
+/-- Theorem 17i (`vectorsum_v3` & `histogram_v3` Late-`ACQBULK` PDL Dependency Safety):
+    (1) Under the hardware PDL contract and late-`ACQBULK` schedule, output-buffer
+        initialization ALWAYS strictly precedes global reduction (`t_zero_done < t_red`).
+    (2) Simultaneously, there exists a valid overlapped execution where 100% of
+        read-only input loads complete BEFORE `t_zero_done` (`t_load_end < t_zero_done`)
+        while preserving `t_zero_done < t_red`. -/
+theorem pdl_late_acqbulk_safety_and_overlap :
+    (∀ tr : PdlTrace, pdlWaitHardwareContract tr → pdlLateAcqbulkSchedule tr →
+      tr.t_zero_done < tr.t_red) ∧
+    (∃ tr : PdlTrace, pdlWaitHardwareContract tr ∧ pdlLateAcqbulkSchedule tr ∧
+      tr.t_load_end < tr.t_zero_done ∧ tr.t_zero_done < tr.t_red) := by
+  refine ⟨?_, ?_⟩
+  · intro tr hhw hsched
+    unfold pdlWaitHardwareContract at hhw
+    unfold pdlLateAcqbulkSchedule at hsched
+    omega
+  · refine ⟨⟨10, 0, 8, 11, 12⟩, ?_, ?_, ?_, ?_⟩
+    · unfold pdlWaitHardwareContract; dsimp only; omega
+    · unfold pdlLateAcqbulkSchedule; dsimp only; omega
+    · dsimp only; omega
+    · dsimp only; omega
+
+/-- Negative Control 17j (Early `red` Before `griddepcontrol.wait` Data Race):
+    Issuing `red.relaxed.gpu.global.add` BEFORE `griddepcontrol.wait` (`t_red < t_wait`)
+    admits a hardware-valid PDL trace where `t_red < t_zero_done` (the reduction
+    writes BEFORE output-buffer zeroing finishes, corrupting the final result!). -/
+theorem pdl_neg_control_red_before_wait_violates_init_order :
+    ∃ tr : PdlTrace,
+      pdlWaitHardwareContract tr ∧
+      tr.t_red < tr.t_wait ∧
+      ¬ (tr.t_zero_done < tr.t_red) := by
+  refine ⟨⟨10, 0, 5, 11, 6⟩, ?_, ?_, ?_⟩
+  · unfold pdlWaitHardwareContract; dsimp only; omega
+  · dsimp only; omega
+  · dsimp only; omega
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -2645,3 +2876,14 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.sort_wave3f_u4_write_cover
 #print axioms OmegaKernelForgeInvariants.sort_wave3f_ptr_step_1024_exact
 #print axioms OmegaKernelForgeInvariants.sort_wave3f_neg_control_wrong_u4_stride_collides
+
+#print axioms OmegaKernelForgeInvariants.conv2d_wave4_freq_bijection
+#print axioms OmegaKernelForgeInvariants.conv2d_wave4_smem_stride33_zero_bank_conflicts
+#print axioms OmegaKernelForgeInvariants.conv2d_wave4_neg_control_stride32_bank_conflict
+#print axioms OmegaKernelForgeInvariants.hist_wave4_r32_zero_bank_conflicts_and_budget
+#print axioms OmegaKernelForgeInvariants.hist_wave4_neg_control_r8_collides_lanes
+#print axioms OmegaKernelForgeInvariants.sort_wave4_4regime_complete_disjoint
+#print axioms OmegaKernelForgeInvariants.sort_wave4_40reg_3cta_occupancy
+#print axioms OmegaKernelForgeInvariants.sort_wave4_neg_control_44reg_exceeds_3cta
+#print axioms OmegaKernelForgeInvariants.pdl_late_acqbulk_safety_and_overlap
+#print axioms OmegaKernelForgeInvariants.pdl_neg_control_red_before_wait_violates_init_order

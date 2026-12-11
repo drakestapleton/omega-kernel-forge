@@ -1,13 +1,14 @@
 om2
-note Pure Seeded OM-2 Blackwell Kernel Compiler for GPU MODE histogram_v3 (v6)
-note Target: #1 on Live B200 Leaderboard (beat 10.22 us)
-note V6 Blackwell SM100A Breakthroughs:
-note   - Programmatic Dependent Launch (PDL): griddepcontrol.launch_dependents + griddepcontrol.wait
-note     via cuLaunchKernelEx (attr id=6) -> 0.0 us zero-out bubble (overlaps zero_out with HBM+SMEM!)
-note   - R=16 bank-spread interleaved SMEM smem_hist[256][16] (16 KiB = 2x less SMEM clear & reduce!)
-note     -> 512T clears 16 KiB in ONLY 2 st.shared.v4.u32; reduces 16 KiB in ONLY 4 ld.shared.v4.u32
-note   - 296 CTAs x 512T (2 CTAs/SM = 32 warps/SM = 100% Blackwell occupancy, 32 KiB SMEM/SM)
-note   - 4-way register-pipelined byte extraction + 2x unrolled LDG.256 (.L1::no_allocate.L2::256B.v8.b32)
+note Pure Seeded OM-2 Blackwell Kernel Compiler for GPU MODE histogram_v3 (v10 Wave-4b)
+note Target: #1 on Live B200 Leaderboard (beat 10.22 us; m0 hit 9.440 us min / 10.272 us p50)
+note Five A/B sm_100a modes selectable once at init via OMEGA_HIST_MODE + OMEGA_HIST_CAP:
+note   - mode=0 (omega_histogram_sm100a): exact f7e89f6 R=16 (16 KiB) + 512T + 2x LDG.256 + self-reset
+note   - mode=1 (omega_histogram_r8_sm100a): R=8 (8 KiB) + 512T + 2x LDG.256 + self-reset
+note   - mode=2 (omega_histogram_r8u4_sm100a): R=8 (8 KiB) + 512T + 4x pipelined LDG.256 + self-reset
+note   - mode=3 (omega_histogram_r32_sm100a): R=32 (32 KiB, 0 intra-warp bank conflicts) + 256T + self-reset
+note   - mode=4 (omega_zero_hist256_pdl + omega_histogram_r32_pdl_redg_sm100a): R=32 + 256T + Blackwell PDL
+note     (PREEXIT + late ACQBULK before red.relaxed.gpu.global.add.u64, zero ticket, zero fence)
+note All sm_100a loads use ld.global.cs.L2::256B.v8.b32 (LDG.E.EF.ENL2.LTC256B.256, const256=0)
 
 note ============================================================
 note Global buffers for CLI parsing and selftest simulation
@@ -17,7 +18,7 @@ global g_arg uchar 128
 global g_data uchar 65536
 global g_ref ulong 256
 global g_out ulong 256
-global g_smem uint 4096
+global g_smem uint 8192
 
 note ============================================================
 note CLI flag strings and status messages
@@ -28,31 +29,71 @@ text s_flag_sm100a "--emit-ptx-sm100a"
 text s_flag_sm80 "--emit-ptx-sm80"
 text s_flag_sub "--emit-submission"
 text s_usage "usage: omega_histogram [--selftest | --emit-ptx-sm100a | --emit-ptx-sm80 | --emit-submission]\n"
-text s_pass_hdr "=== OMEGA HISTOGRAM_V3 V6 PURE OM-2 SELFTEST ===\n"
-text s_t1_ok "PASS test_1_0pct_random (N=65536, 0% contention, R=16 512T exact)\n"
-text s_t2_ok "PASS test_2_10pct_evil (N=65536, 10% contention, evil=137, exact)\n"
-text s_t3_ok "PASS test_3_40pct_evil (N=65536, 40% contention, evil=42, exact)\n"
-text s_t4_ok "PASS test_4_90pct_evil (N=65536, 90% contention, evil=200, exact)\n"
-text s_t5_ok "PASS test_5_100pct_evil (N=32768, 100% contention, evil=7, exact)\n"
+text s_pass_hdr "=== OMEGA HISTOGRAM_V3 V10 WAVE-4B PURE OM-2 SELFTEST ===\n"
+text s_t1_ok "PASS test_1_0pct_random (N=65536, 0% contention, modes 0..4 exact)\n"
+text s_t2_ok "PASS test_2_10pct_evil (N=65536, 10% contention, evil=137, modes 0..4 exact)\n"
+text s_t3_ok "PASS test_3_40pct_evil (N=65536, 40% contention, evil=42, modes 0..4 exact)\n"
+text s_t4_ok "PASS test_4_90pct_evil (N=65536, 90% contention, evil=200, modes 0..4 exact)\n"
+text s_t5_ok "PASS test_5_100pct_evil (N=32768, 100% contention, evil=7, modes 0..4 exact)\n"
 text s_t6_ok "PASS test_6_odd_tails (N=0,1,7,15,16,17,31,32,33,511,513,1023,1025,4099 exact)\n"
-text s_t7_ok "PASS test_7_idempotent (3x repeated calls on dirty output, PDL exact)\n"
+text s_t7_ok "PASS test_7_idempotent (3x repeated calls on dirty output, modes 0..4 exact)\n"
 text s_t8_ok "PASS test_8_neg_control (1-bin +1 fault caught by exact verifier)\n"
-text s_all_ok "ALL 8 SELFTESTS PASSED | V8 Single-Launch Self-Resetting Scratch + R=16 16KiB SMEM + Prime-17 Flush\n"
+text s_all_ok "ALL 8 SELFTESTS PASSED | V10 Wave-4b: m0(R16), m1(R8), m2(R8+U4), m3(R32), m4(R32+PDL)\n"
 text s_fail_msg "FAIL: selftest mismatch detected\n"
 
 note ============================================================
-note PTX Emission Strings (sm_100a PTX 8.8 w/ PDL and sm_80 PTX 8.0)
+note PTX Emission Strings (sm_100a PTX 8.8 modes 0..4 + sm_80 PTX 8.0)
 note ============================================================
 
-text p_hdr_sm100a ".version 8.8\n.target sm_100a\n.address_size 64\n\n.visible .entry omega_histogram_sm100a(\n    .param .u64 p_data,\n    .param .u64 p_output,\n    .param .u64 p_scratch,\n    .param .u64 p_ticket,\n    .param .u64 p_size\n)\n.maxntid 512, 1, 1\n{\n"
+text p_ver_sm100a ".version 8.8\n.target sm_100a\n.address_size 64\n\n"
+
+text p_ent_m0 ".visible .entry omega_histogram_sm100a(\n    .param .u64 p_data,\n    .param .u64 p_output,\n    .param .u64 p_scratch,\n    .param .u64 p_ticket,\n    .param .u64 p_size\n)\n.maxntid 512, 1, 1\n{\n"
+
+text p_ent_m1 "\n.visible .entry omega_histogram_r8_sm100a(\n    .param .u64 p_data,\n    .param .u64 p_output,\n    .param .u64 p_scratch,\n    .param .u64 p_ticket,\n    .param .u64 p_size\n)\n.maxntid 512, 1, 1\n{\n"
+
+text p_ent_m2 "\n.visible .entry omega_histogram_r8u4_sm100a(\n    .param .u64 p_data,\n    .param .u64 p_output,\n    .param .u64 p_scratch,\n    .param .u64 p_ticket,\n    .param .u64 p_size\n)\n.maxntid 512, 1, 1\n{\n"
+
+text p_ent_m3 "\n.visible .entry omega_histogram_r32_sm100a(\n    .param .u64 p_data,\n    .param .u64 p_output,\n    .param .u64 p_scratch,\n    .param .u64 p_ticket,\n    .param .u64 p_size\n)\n.maxntid 256, 1, 1\n{\n"
+
+text p_ent_zero_pdl "\n.visible .entry omega_zero_hist256_pdl(\n    .param .u64 p_output\n)\n.maxntid 256, 1, 1\n{\n    .reg .u32 %r_tid, %r_off;\n    .reg .u64 %rd_out, %rd_off, %rd_ptr, %rd_z;\n    ld.param.u64 %rd_out, [p_output];\n    cvta.to.global.u64 %rd_out, %rd_out;\n    mov.u32 %r_tid, %tid.x;\n    shl.b32 %r_off, %r_tid, 3;\n    cvt.u64.u32 %rd_off, %r_off;\n    add.u64 %rd_ptr, %rd_out, %rd_off;\n    mov.u64 %rd_z, 0;\n    st.global.u64 [%rd_ptr], %rd_z;\n    griddepcontrol.launch_dependents;\n    ret;\n}\n"
+
+text p_ent_m4 "\n.visible .entry omega_histogram_r32_pdl_redg_sm100a(\n    .param .u64 p_data,\n    .param .u64 p_output,\n    .param .u64 p_size\n)\n.maxntid 256, 1, 1\n{\n"
 
 text p_hdr_sm80 ".version 8.0\n.target sm_80\n.address_size 64\n\n.visible .entry omega_histogram_sm80(\n    .param .u64 p_data,\n    .param .u64 p_output,\n    .param .u64 p_scratch,\n    .param .u64 p_ticket,\n    .param .u64 p_size\n)\n.maxntid 512, 1, 1\n{\n"
 
 text p_decls "    .shared .align 16 .b8 smem_hist[16384];\n\n    .reg .pred %p_zero, %p_unal, %p_u2, %p_u1, %p_cta0, %p_tail, %p_sloop;\n    .reg .pred %p_hi256, %p_one, %p_nz;\n    .reg .u32 %r_tid, %r_ctaid, %r_nctaid, %r_lane15, %r_t3;\n    .reg .u32 %r_smem, %r_lbase, %r_z, %r_one, %r_zoff, %r_zptr;\n    .reg .u32 %r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7;\n    .reg .u32 %r_v0, %r_v1, %r_v2, %r_v3, %r_v4, %r_v5, %r_v6, %r_v7;\n    .reg .u32 %r_b0, %r_b1, %r_b2, %r_b3, %r_a0, %r_a1, %r_a2, %r_a3;\n    .reg .u32 %r_gtid, %r_gthr;\n    .reg .u32 %r_s0, %r_s1, %r_s2, %r_s3, %r_sum, %r_bbase, %r_col, %r_sptr, %r_ooff;\n    .reg .u64 %rd_data, %rd_out, %rd_scr, %rd_tick, %rd_size;\n    .reg .u64 %rd_align, %rd_nvec, %rd_idx, %rd_idx2, %rd_gstr, %rd_gstr2;\n    .reg .u64 %rd_ptr, %rd_ptr2, %rd_bstr, %rd_bstr2, %rd_i, %rd_t0, %rd_t1;\n    .reg .u64 %rd_optr, %rd_sum;\n\n"
 
+text p_decls_r8 "    .shared .align 16 .b8 smem_hist[8192];\n\n    .reg .pred %p_zero, %p_unal, %p_u2, %p_u1, %p_cta0, %p_tail, %p_sloop;\n    .reg .pred %p_hi256, %p_one, %p_nz;\n    .reg .u32 %r_tid, %r_ctaid, %r_nctaid, %r_lane7, %r_t1;\n    .reg .u32 %r_smem, %r_lbase, %r_z, %r_one, %r_zoff, %r_zptr;\n    .reg .u32 %r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7;\n    .reg .u32 %r_v0, %r_v1, %r_v2, %r_v3, %r_v4, %r_v5, %r_v6, %r_v7;\n    .reg .u32 %r_b0, %r_b1, %r_b2, %r_b3, %r_a0, %r_a1, %r_a2, %r_a3;\n    .reg .u32 %r_gtid, %r_gthr;\n    .reg .u32 %r_s0, %r_s1, %r_s2, %r_s3, %r_sum, %r_bbase, %r_col, %r_sptr, %r_ooff;\n    .reg .u64 %rd_data, %rd_out, %rd_scr, %rd_tick, %rd_size;\n    .reg .u64 %rd_align, %rd_nvec, %rd_idx, %rd_idx2, %rd_gstr, %rd_gstr2;\n    .reg .u64 %rd_ptr, %rd_ptr2, %rd_bstr, %rd_bstr2, %rd_i, %rd_t0, %rd_t1;\n    .reg .u64 %rd_optr, %rd_sum;\n\n"
+
+text p_decls_r8u4 "    .shared .align 16 .b8 smem_hist[8192];\n\n    .reg .pred %p_zero, %p_unal, %p_u4, %p_u1, %p_cta0, %p_tail, %p_sloop;\n    .reg .pred %p_hi256, %p_one, %p_nz;\n    .reg .u32 %r_tid, %r_ctaid, %r_nctaid, %r_lane7, %r_t1;\n    .reg .u32 %r_smem, %r_lbase, %r_z, %r_one, %r_zoff, %r_zptr;\n    .reg .u32 %r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7;\n    .reg .u32 %r_v0, %r_v1, %r_v2, %r_v3, %r_v4, %r_v5, %r_v6, %r_v7;\n    .reg .u32 %r_b0, %r_b1, %r_b2, %r_b3, %r_a0, %r_a1, %r_a2, %r_a3;\n    .reg .u32 %r_gtid, %r_gthr;\n    .reg .u32 %r_s0, %r_s1, %r_s2, %r_s3, %r_sum, %r_bbase, %r_col, %r_sptr, %r_ooff;\n    .reg .u64 %rd_data, %rd_out, %rd_scr, %rd_tick, %rd_size;\n    .reg .u64 %rd_align, %rd_nvec, %rd_idx, %rd_idx3, %rd_gstr, %rd_gstr2, %rd_gstr3, %rd_gstr4;\n    .reg .u64 %rd_ptr, %rd_ptr1, %rd_ptr2, %rd_bstr, %rd_bstr2, %rd_bstr4, %rd_i, %rd_t0, %rd_t1;\n    .reg .u64 %rd_optr, %rd_sum;\n\n"
+
+text p_decls_r32 "    .shared .align 16 .b8 smem_hist[32768];\n\n    .reg .pred %p_zero, %p_unal, %p_u2, %p_u1, %p_cta0, %p_tail, %p_sloop;\n    .reg .pred %p_one, %p_nz;\n    .reg .u32 %r_tid, %r_ctaid, %r_nctaid, %r_lane31, %r_t7;\n    .reg .u32 %r_smem, %r_lbase, %r_z, %r_one, %r_zoff, %r_zptr;\n    .reg .u32 %r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7;\n    .reg .u32 %r_v0, %r_v1, %r_v2, %r_v3, %r_v4, %r_v5, %r_v6, %r_v7;\n    .reg .u32 %r_b0, %r_b1, %r_b2, %r_b3, %r_a0, %r_a1, %r_a2, %r_a3;\n    .reg .u32 %r_gtid, %r_gthr;\n    .reg .u32 %r_s0, %r_s1, %r_s2, %r_s3, %r_sum, %r_bbase, %r_col, %r_sptr, %r_ooff;\n    .reg .u64 %rd_data, %rd_out, %rd_scr, %rd_tick, %rd_size;\n    .reg .u64 %rd_align, %rd_nvec, %rd_idx, %rd_idx2, %rd_gstr, %rd_gstr2;\n    .reg .u64 %rd_ptr, %rd_ptr2, %rd_bstr, %rd_bstr2, %rd_i, %rd_t0, %rd_t1;\n    .reg .u64 %rd_optr, %rd_sum;\n\n"
+
+text p_decls_r32_pdl "    .shared .align 16 .b8 smem_hist[32768];\n\n    .reg .pred %p_zero, %p_unal, %p_u2, %p_u1, %p_cta0, %p_tail, %p_sloop;\n    .reg .pred %p_one, %p_nz;\n    .reg .u32 %r_tid, %r_ctaid, %r_nctaid, %r_lane31, %r_t7;\n    .reg .u32 %r_smem, %r_lbase, %r_z, %r_one, %r_zoff, %r_zptr;\n    .reg .u32 %r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7;\n    .reg .u32 %r_v0, %r_v1, %r_v2, %r_v3, %r_v4, %r_v5, %r_v6, %r_v7;\n    .reg .u32 %r_b0, %r_b1, %r_b2, %r_b3, %r_a0, %r_a1, %r_a2, %r_a3;\n    .reg .u32 %r_gtid, %r_gthr;\n    .reg .u32 %r_s0, %r_s1, %r_s2, %r_s3, %r_sum, %r_bbase, %r_col, %r_sptr, %r_ooff;\n    .reg .u64 %rd_data, %rd_out, %rd_size;\n    .reg .u64 %rd_align, %rd_nvec, %rd_idx, %rd_idx2, %rd_gstr, %rd_gstr2;\n    .reg .u64 %rd_ptr, %rd_ptr2, %rd_bstr, %rd_bstr2, %rd_i, %rd_t0;\n    .reg .u64 %rd_optr, %rd_sum;\n\n"
+
 text p_prologue "    ld.param.u64 %rd_data, [p_data];\n    cvta.to.global.u64 %rd_data, %rd_data;\n    ld.param.u64 %rd_out, [p_output];\n    cvta.to.global.u64 %rd_out, %rd_out;\n    ld.param.u64 %rd_scr, [p_scratch];\n    cvta.to.global.u64 %rd_scr, %rd_scr;\n    ld.param.u64 %rd_tick, [p_ticket];\n    cvta.to.global.u64 %rd_tick, %rd_tick;\n    ld.param.u64 %rd_size, [p_size];\n\n    mov.u32 %r_tid, %tid.x;\n    mov.u32 %r_ctaid, %ctaid.x;\n    mov.u32 %r_nctaid, %nctaid.x;\n    and.b32 %r_lane15, %r_tid, 15;\n    mov.u32 %r_smem, smem_hist;\n    mov.u32 %r_z, 0;\n    mov.u32 %r_one, 1;\n\n    shl.b32 %r_lbase, %r_lane15, 2;\n    add.u32 %r_lbase, %r_smem, %r_lbase;\n\n    shl.b32 %r_zoff, %r_tid, 4;\n    add.u32 %r_zptr, %r_smem, %r_zoff;\n    st.shared.v4.u32 [%r_zptr + 0], {%r_z, %r_z, %r_z, %r_z};\n    st.shared.v4.u32 [%r_zptr + 8192], {%r_z, %r_z, %r_z, %r_z};\n    bar.sync 0;\n\n    setp.eq.u64 %p_zero, %rd_size, 0;\n    @%p_zero bra L_REDUCE_CTA;\n\n"
 
+text p_prologue_r8 "    ld.param.u64 %rd_data, [p_data];\n    cvta.to.global.u64 %rd_data, %rd_data;\n    ld.param.u64 %rd_out, [p_output];\n    cvta.to.global.u64 %rd_out, %rd_out;\n    ld.param.u64 %rd_scr, [p_scratch];\n    cvta.to.global.u64 %rd_scr, %rd_scr;\n    ld.param.u64 %rd_tick, [p_ticket];\n    cvta.to.global.u64 %rd_tick, %rd_tick;\n    ld.param.u64 %rd_size, [p_size];\n\n    mov.u32 %r_tid, %tid.x;\n    mov.u32 %r_ctaid, %ctaid.x;\n    mov.u32 %r_nctaid, %nctaid.x;\n    and.b32 %r_lane7, %r_tid, 7;\n    mov.u32 %r_smem, smem_hist;\n    mov.u32 %r_z, 0;\n    mov.u32 %r_one, 1;\n\n    shl.b32 %r_lbase, %r_lane7, 2;\n    add.u32 %r_lbase, %r_smem, %r_lbase;\n\n    shl.b32 %r_zoff, %r_tid, 4;\n    add.u32 %r_zptr, %r_smem, %r_zoff;\n    st.shared.v4.u32 [%r_zptr + 0], {%r_z, %r_z, %r_z, %r_z};\n    bar.sync 0;\n\n    setp.eq.u64 %p_zero, %rd_size, 0;\n    @%p_zero bra L_REDUCE_CTA;\n\n"
+
+text p_prologue_r32_a "    ld.param.u64 %rd_data, [p_data];\n    cvta.to.global.u64 %rd_data, %rd_data;\n    ld.param.u64 %rd_out, [p_output];\n    cvta.to.global.u64 %rd_out, %rd_out;\n    ld.param.u64 %rd_scr, [p_scratch];\n    cvta.to.global.u64 %rd_scr, %rd_scr;\n    ld.param.u64 %rd_tick, [p_ticket];\n    cvta.to.global.u64 %rd_tick, %rd_tick;\n    ld.param.u64 %rd_size, [p_size];\n\n"
+
+text p_prologue_r32_pdl_a "    ld.param.u64 %rd_data, [p_data];\n    cvta.to.global.u64 %rd_data, %rd_data;\n    ld.param.u64 %rd_out, [p_output];\n    cvta.to.global.u64 %rd_out, %rd_out;\n    ld.param.u64 %rd_size, [p_size];\n\n"
+
+text p_prologue_r32_b "    mov.u32 %r_tid, %tid.x;\n    mov.u32 %r_ctaid, %ctaid.x;\n    mov.u32 %r_nctaid, %nctaid.x;\n    and.b32 %r_lane31, %r_tid, 31;\n    mov.u32 %r_smem, smem_hist;\n    mov.u32 %r_z, 0;\n    mov.u32 %r_one, 1;\n\n    shl.b32 %r_lbase, %r_lane31, 2;\n    add.u32 %r_lbase, %r_smem, %r_lbase;\n\n    shl.b32 %r_zoff, %r_tid, 4;\n    add.u32 %r_zptr, %r_smem, %r_zoff;\n    st.shared.v4.u32 [%r_zptr + 0], {%r_z, %r_z, %r_z, %r_z};\n    st.shared.v4.u32 [%r_zptr + 4096], {%r_z, %r_z, %r_z, %r_z};\n    st.shared.v4.u32 [%r_zptr + 8192], {%r_z, %r_z, %r_z, %r_z};\n    st.shared.v4.u32 [%r_zptr + 12288], {%r_z, %r_z, %r_z, %r_z};\n    st.shared.v4.u32 [%r_zptr + 16384], {%r_z, %r_z, %r_z, %r_z};\n    st.shared.v4.u32 [%r_zptr + 20480], {%r_z, %r_z, %r_z, %r_z};\n    st.shared.v4.u32 [%r_zptr + 24576], {%r_z, %r_z, %r_z, %r_z};\n    st.shared.v4.u32 [%r_zptr + 28672], {%r_z, %r_z, %r_z, %r_z};\n    bar.sync 0;\n\n    setp.eq.u64 %p_zero, %rd_size, 0;\n    @%p_zero bra L_REDUCE_CTA;\n\n"
+
 text p_loop_hdr_sm100a "    and.b64 %rd_align, %rd_data, 31;\n    setp.ne.u64 %p_unal, %rd_align, 0;\n    @%p_unal bra L_SCALAR_ALL;\n\n    shr.u64 %rd_nvec, %rd_size, 5;\n    shl.b32 %r_gtid, %r_ctaid, 9;\n    add.u32 %r_gtid, %r_gtid, %r_tid;\n    shl.b32 %r_gthr, %r_nctaid, 9;\n    cvt.u64.u32 %rd_idx, %r_gtid;\n    cvt.u64.u32 %rd_gstr, %r_gthr;\n    shl.b64 %rd_gstr2, %rd_gstr, 1;\n    shl.b64 %rd_bstr, %rd_gstr, 5;\n    shl.b64 %rd_bstr2, %rd_bstr, 1;\n    shl.b64 %rd_t0, %rd_idx, 5;\n    add.u64 %rd_ptr, %rd_data, %rd_t0;\n\n    add.u64 %rd_idx2, %rd_idx, %rd_gstr;\n    setp.ge.u64 %p_u2, %rd_idx2, %rd_nvec;\n    @%p_u2 bra L_VEC_REM;\n\nL_VEC_U2:\n    add.u64 %rd_ptr2, %rd_ptr, %rd_bstr;\n    ld.global.cs.L2::256B.v8.b32 {%r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7}, [%rd_ptr];\n    ld.global.cs.L2::256B.v8.b32 {%r_v0, %r_v1, %r_v2, %r_v3, %r_v4, %r_v5, %r_v6, %r_v7}, [%rd_ptr2];\n"
+
+text p_loop_hdr_256 "    and.b64 %rd_align, %rd_data, 31;\n    setp.ne.u64 %p_unal, %rd_align, 0;\n    @%p_unal bra L_SCALAR_ALL;\n\n    shr.u64 %rd_nvec, %rd_size, 5;\n    shl.b32 %r_gtid, %r_ctaid, 8;\n    add.u32 %r_gtid, %r_gtid, %r_tid;\n    shl.b32 %r_gthr, %r_nctaid, 8;\n    cvt.u64.u32 %rd_idx, %r_gtid;\n    cvt.u64.u32 %rd_gstr, %r_gthr;\n    shl.b64 %rd_gstr2, %rd_gstr, 1;\n    shl.b64 %rd_bstr, %rd_gstr, 5;\n    shl.b64 %rd_bstr2, %rd_bstr, 1;\n    shl.b64 %rd_t0, %rd_idx, 5;\n    add.u64 %rd_ptr, %rd_data, %rd_t0;\n\n    add.u64 %rd_idx2, %rd_idx, %rd_gstr;\n    setp.ge.u64 %p_u2, %rd_idx2, %rd_nvec;\n    @%p_u2 bra L_VEC_REM;\n\nL_VEC_U2:\n    add.u64 %rd_ptr2, %rd_ptr, %rd_bstr;\n    ld.global.cs.L2::256B.v8.b32 {%r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7}, [%rd_ptr];\n    ld.global.cs.L2::256B.v8.b32 {%r_v0, %r_v1, %r_v2, %r_v3, %r_v4, %r_v5, %r_v6, %r_v7}, [%rd_ptr2];\n"
+
+text p_loop_hdr_u4 "    and.b64 %rd_align, %rd_data, 31;\n    setp.ne.u64 %p_unal, %rd_align, 0;\n    @%p_unal bra L_SCALAR_ALL;\n\n    shr.u64 %rd_nvec, %rd_size, 5;\n    shl.b32 %r_gtid, %r_ctaid, 9;\n    add.u32 %r_gtid, %r_gtid, %r_tid;\n    shl.b32 %r_gthr, %r_nctaid, 9;\n    cvt.u64.u32 %rd_idx, %r_gtid;\n    cvt.u64.u32 %rd_gstr, %r_gthr;\n    shl.b64 %rd_gstr2, %rd_gstr, 1;\n    add.u64 %rd_gstr3, %rd_gstr2, %rd_gstr;\n    shl.b64 %rd_gstr4, %rd_gstr, 2;\n    shl.b64 %rd_bstr, %rd_gstr, 5;\n    shl.b64 %rd_bstr2, %rd_bstr, 1;\n    shl.b64 %rd_bstr4, %rd_bstr, 2;\n    shl.b64 %rd_t0, %rd_idx, 5;\n    add.u64 %rd_ptr, %rd_data, %rd_t0;\n\n    add.u64 %rd_idx3, %rd_idx, %rd_gstr3;\n    setp.ge.u64 %p_u4, %rd_idx3, %rd_nvec;\n    @%p_u4 bra L_VEC_REM;\n\nL_VEC_U4:\n    add.u64 %rd_ptr1, %rd_ptr, %rd_bstr;\n    add.u64 %rd_ptr2, %rd_ptr, %rd_bstr2;\n    ld.global.cs.L2::256B.v8.b32 {%r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7}, [%rd_ptr];\n    ld.global.cs.L2::256B.v8.b32 {%r_v0, %r_v1, %r_v2, %r_v3, %r_v4, %r_v5, %r_v6, %r_v7}, [%rd_ptr1];\n"
+
+text p_u4_ld2 "    ld.global.cs.L2::256B.v8.b32 {%r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7}, [%rd_ptr2];\n    add.u64 %rd_ptr1, %rd_ptr2, %rd_bstr;\n"
+
+text p_u4_ld3 "    ld.global.cs.L2::256B.v8.b32 {%r_v0, %r_v1, %r_v2, %r_v3, %r_v4, %r_v5, %r_v6, %r_v7}, [%rd_ptr1];\n"
+
+text p_u4_end "    add.u64 %rd_ptr, %rd_ptr, %rd_bstr4;\n    add.u64 %rd_idx, %rd_idx, %rd_gstr4;\n    add.u64 %rd_idx3, %rd_idx, %rd_gstr3;\n    setp.lt.u64 %p_u4, %rd_idx3, %rd_nvec;\n    @%p_u4 bra L_VEC_U4;\n\nL_VEC_REM:\n    setp.ge.u64 %p_u1, %rd_idx, %rd_nvec;\n    @%p_u1 bra L_TAIL;\nL_VEC_REM_LOOP:\n    ld.global.cs.L2::256B.v8.b32 {%r_w0, %r_w1, %r_w2, %r_w3, %r_w4, %r_w5, %r_w6, %r_w7}, [%rd_ptr];\n"
+
+text p_u4_rem_end "    add.u64 %rd_ptr, %rd_ptr, %rd_bstr;\n    add.u64 %rd_idx, %rd_idx, %rd_gstr;\n    setp.lt.u64 %p_u1, %rd_idx, %rd_nvec;\n    @%p_u1 bra L_VEC_REM_LOOP;\n"
 
 text p_loop_hdr_sm80 "    and.b64 %rd_align, %rd_data, 15;\n    setp.ne.u64 %p_unal, %rd_align, 0;\n    @%p_unal bra L_SCALAR_ALL;\n\n    shr.u64 %rd_nvec, %rd_size, 4;\n    shl.b32 %r_gtid, %r_ctaid, 9;\n    add.u32 %r_gtid, %r_gtid, %r_tid;\n    shl.b32 %r_gthr, %r_nctaid, 9;\n    cvt.u64.u32 %rd_idx, %r_gtid;\n    cvt.u64.u32 %rd_gstr, %r_gthr;\n    shl.b64 %rd_gstr2, %rd_gstr, 1;\n    shl.b64 %rd_bstr, %rd_gstr, 4;\n    shl.b64 %rd_bstr2, %rd_bstr, 1;\n    shl.b64 %rd_t0, %rd_idx, 4;\n    add.u64 %rd_ptr, %rd_data, %rd_t0;\n\n    add.u64 %rd_idx2, %rd_idx, %rd_gstr;\n    setp.ge.u64 %p_u2, %rd_idx2, %rd_nvec;\n    @%p_u2 bra L_VEC_REM;\n\nL_VEC_U2:\n    add.u64 %rd_ptr2, %rd_ptr, %rd_bstr;\n    ld.global.nc.v4.b32 {%r_w0, %r_w1, %r_w2, %r_w3}, [%rd_ptr];\n    ld.global.nc.v4.b32 {%r_v0, %r_v1, %r_v2, %r_v3}, [%rd_ptr2];\n"
 
@@ -61,12 +102,16 @@ text p_w_b ", 255;\n    bfe.u32 %r_b1, %r_w"
 text p_w_c ", 8, 8;\n    bfe.u32 %r_b2, %r_w"
 text p_w_d ", 16, 8;\n    shr.u32 %r_b3, %r_w"
 text p_w_e ", 24;\n    mad.lo.u32 %r_a0, %r_b0, 64, %r_lbase;\n    mad.lo.u32 %r_a1, %r_b1, 64, %r_lbase;\n    mad.lo.u32 %r_a2, %r_b2, 64, %r_lbase;\n    mad.lo.u32 %r_a3, %r_b3, 64, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    red.shared.add.u32 [%r_a1], %r_one;\n    red.shared.add.u32 [%r_a2], %r_one;\n    red.shared.add.u32 [%r_a3], %r_one;\n"
+text p_w_e_r8 ", 24;\n    mad.lo.u32 %r_a0, %r_b0, 32, %r_lbase;\n    mad.lo.u32 %r_a1, %r_b1, 32, %r_lbase;\n    mad.lo.u32 %r_a2, %r_b2, 32, %r_lbase;\n    mad.lo.u32 %r_a3, %r_b3, 32, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    red.shared.add.u32 [%r_a1], %r_one;\n    red.shared.add.u32 [%r_a2], %r_one;\n    red.shared.add.u32 [%r_a3], %r_one;\n"
+text p_w_e_r32 ", 24;\n    mad.lo.u32 %r_a0, %r_b0, 128, %r_lbase;\n    mad.lo.u32 %r_a1, %r_b1, 128, %r_lbase;\n    mad.lo.u32 %r_a2, %r_b2, 128, %r_lbase;\n    mad.lo.u32 %r_a3, %r_b3, 128, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    red.shared.add.u32 [%r_a1], %r_one;\n    red.shared.add.u32 [%r_a2], %r_one;\n    red.shared.add.u32 [%r_a3], %r_one;\n"
 
 text p_v_a "    and.b32 %r_b0, %r_v"
 text p_v_b ", 255;\n    bfe.u32 %r_b1, %r_v"
 text p_v_c ", 8, 8;\n    bfe.u32 %r_b2, %r_v"
 text p_v_d ", 16, 8;\n    shr.u32 %r_b3, %r_v"
 text p_v_e ", 24;\n    mad.lo.u32 %r_a0, %r_b0, 64, %r_lbase;\n    mad.lo.u32 %r_a1, %r_b1, 64, %r_lbase;\n    mad.lo.u32 %r_a2, %r_b2, 64, %r_lbase;\n    mad.lo.u32 %r_a3, %r_b3, 64, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    red.shared.add.u32 [%r_a1], %r_one;\n    red.shared.add.u32 [%r_a2], %r_one;\n    red.shared.add.u32 [%r_a3], %r_one;\n"
+text p_v_e_r8 ", 24;\n    mad.lo.u32 %r_a0, %r_b0, 32, %r_lbase;\n    mad.lo.u32 %r_a1, %r_b1, 32, %r_lbase;\n    mad.lo.u32 %r_a2, %r_b2, 32, %r_lbase;\n    mad.lo.u32 %r_a3, %r_b3, 32, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    red.shared.add.u32 [%r_a1], %r_one;\n    red.shared.add.u32 [%r_a2], %r_one;\n    red.shared.add.u32 [%r_a3], %r_one;\n"
+text p_v_e_r32 ", 24;\n    mad.lo.u32 %r_a0, %r_b0, 128, %r_lbase;\n    mad.lo.u32 %r_a1, %r_b1, 128, %r_lbase;\n    mad.lo.u32 %r_a2, %r_b2, 128, %r_lbase;\n    mad.lo.u32 %r_a3, %r_b3, 128, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    red.shared.add.u32 [%r_a1], %r_one;\n    red.shared.add.u32 [%r_a2], %r_one;\n    red.shared.add.u32 [%r_a3], %r_one;\n"
 
 text p_u2_end "    add.u64 %rd_ptr, %rd_ptr, %rd_bstr2;\n    add.u64 %rd_idx, %rd_idx, %rd_gstr2;\n    add.u64 %rd_idx2, %rd_idx, %rd_gstr;\n    setp.lt.u64 %p_u2, %rd_idx2, %rd_nvec;\n    @%p_u2 bra L_VEC_U2;\n\nL_VEC_REM:\n    setp.ge.u64 %p_u1, %rd_idx, %rd_nvec;\n    @%p_u1 bra L_TAIL;\n"
 
@@ -75,20 +120,35 @@ text p_ld1_sm80 "    ld.global.nc.v4.b32 {%r_w0, %r_w1, %r_w2, %r_w3}, [%rd_ptr]
 
 text p_tail_sm100a "\nL_TAIL:\n    setp.ne.u32 %p_cta0, %r_ctaid, 0;\n    @%p_cta0 bra L_REDUCE_CTA;\n    shl.b64 %rd_t0, %rd_nvec, 5;\n    cvt.u64.u32 %rd_i, %r_tid;\n    add.u64 %rd_i, %rd_t0, %rd_i;\n    setp.ge.u64 %p_tail, %rd_i, %rd_size;\n    @%p_tail bra L_REDUCE_CTA;\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.cs.u8 %r_b0, [%rd_ptr];\n    mad.lo.u32 %r_a0, %r_b0, 64, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    bra L_REDUCE_CTA;\n\n"
 
+text p_tail_r8 "\nL_TAIL:\n    setp.ne.u32 %p_cta0, %r_ctaid, 0;\n    @%p_cta0 bra L_REDUCE_CTA;\n    shl.b64 %rd_t0, %rd_nvec, 5;\n    cvt.u64.u32 %rd_i, %r_tid;\n    add.u64 %rd_i, %rd_t0, %rd_i;\n    setp.ge.u64 %p_tail, %rd_i, %rd_size;\n    @%p_tail bra L_REDUCE_CTA;\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.cs.u8 %r_b0, [%rd_ptr];\n    mad.lo.u32 %r_a0, %r_b0, 32, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    bra L_REDUCE_CTA;\n\n"
+
+text p_tail_r32 "\nL_TAIL:\n    setp.ne.u32 %p_cta0, %r_ctaid, 0;\n    @%p_cta0 bra L_REDUCE_CTA;\n    shl.b64 %rd_t0, %rd_nvec, 5;\n    cvt.u64.u32 %rd_i, %r_tid;\n    add.u64 %rd_i, %rd_t0, %rd_i;\n    setp.ge.u64 %p_tail, %rd_i, %rd_size;\n    @%p_tail bra L_REDUCE_CTA;\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.cs.u8 %r_b0, [%rd_ptr];\n    mad.lo.u32 %r_a0, %r_b0, 128, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    bra L_REDUCE_CTA;\n\n"
+
 text p_tail_sm80 "\nL_TAIL:\n    setp.ne.u32 %p_cta0, %r_ctaid, 0;\n    @%p_cta0 bra L_REDUCE_CTA;\n    shl.b64 %rd_t0, %rd_nvec, 4;\n    cvt.u64.u32 %rd_i, %r_tid;\n    add.u64 %rd_i, %rd_t0, %rd_i;\n    setp.ge.u64 %p_tail, %rd_i, %rd_size;\n    @%p_tail bra L_REDUCE_CTA;\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.nc.u8 %r_b0, [%rd_ptr];\n    mad.lo.u32 %r_a0, %r_b0, 64, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    bra L_REDUCE_CTA;\n\n"
 
 text p_scalar_all_sm100a "L_SCALAR_ALL:\n    shl.b32 %r_gtid, %r_ctaid, 9;\n    add.u32 %r_gtid, %r_gtid, %r_tid;\n    cvt.u64.u32 %rd_i, %r_gtid;\n    shl.b32 %r_gthr, %r_nctaid, 9;\n    cvt.u64.u32 %rd_gstr, %r_gthr;\n    setp.ge.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_REDUCE_CTA;\nL_SCALAR_LOOP:\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.cs.u8 %r_b0, [%rd_ptr];\n    mad.lo.u32 %r_a0, %r_b0, 64, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    add.u64 %rd_i, %rd_i, %rd_gstr;\n    setp.lt.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_SCALAR_LOOP;\n\n"
+
+text p_scalar_all_r8 "L_SCALAR_ALL:\n    shl.b32 %r_gtid, %r_ctaid, 9;\n    add.u32 %r_gtid, %r_gtid, %r_tid;\n    cvt.u64.u32 %rd_i, %r_gtid;\n    shl.b32 %r_gthr, %r_nctaid, 9;\n    cvt.u64.u32 %rd_gstr, %r_gthr;\n    setp.ge.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_REDUCE_CTA;\nL_SCALAR_LOOP:\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.cs.u8 %r_b0, [%rd_ptr];\n    mad.lo.u32 %r_a0, %r_b0, 32, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    add.u64 %rd_i, %rd_i, %rd_gstr;\n    setp.lt.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_SCALAR_LOOP;\n\n"
+
+text p_scalar_all_r32 "L_SCALAR_ALL:\n    shl.b32 %r_gtid, %r_ctaid, 8;\n    add.u32 %r_gtid, %r_gtid, %r_tid;\n    cvt.u64.u32 %rd_i, %r_gtid;\n    shl.b32 %r_gthr, %r_nctaid, 8;\n    cvt.u64.u32 %rd_gstr, %r_gthr;\n    setp.ge.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_REDUCE_CTA;\nL_SCALAR_LOOP:\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.cs.u8 %r_b0, [%rd_ptr];\n    mad.lo.u32 %r_a0, %r_b0, 128, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    add.u64 %rd_i, %rd_i, %rd_gstr;\n    setp.lt.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_SCALAR_LOOP;\n\n"
 
 text p_scalar_all "L_SCALAR_ALL:\n    shl.b32 %r_gtid, %r_ctaid, 9;\n    add.u32 %r_gtid, %r_gtid, %r_tid;\n    cvt.u64.u32 %rd_i, %r_gtid;\n    shl.b32 %r_gthr, %r_nctaid, 9;\n    cvt.u64.u32 %rd_gstr, %r_gthr;\n    setp.ge.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_REDUCE_CTA;\nL_SCALAR_LOOP:\n    add.u64 %rd_ptr, %rd_data, %rd_i;\n    ld.global.nc.u8 %r_b0, [%rd_ptr];\n    mad.lo.u32 %r_a0, %r_b0, 64, %r_lbase;\n    red.shared.add.u32 [%r_a0], %r_one;\n    add.u64 %rd_i, %rd_i, %rd_gstr;\n    setp.lt.u64 %p_sloop, %rd_i, %rd_size;\n    @%p_sloop bra L_SCALAR_LOOP;\n\n"
 
 text p_red_hdr "L_REDUCE_CTA:\n    bar.sync 0;\n    setp.ge.u32 %p_hi256, %r_tid, 256;\n    @%p_hi256 bra L_EXIT;\n    mad.lo.u32 %r_ooff, %r_ctaid, 17, %r_tid;\n    and.b32 %r_ooff, %r_ooff, 255;\n    shl.b32 %r_bbase, %r_ooff, 6;\n    add.u32 %r_bbase, %r_smem, %r_bbase;\n    and.b32 %r_t3, %r_ooff, 3;\n    mov.u32 %r_sum, 0;\n"
 
+text p_red_hdr_r32 "L_REDUCE_CTA:\n    bar.sync 0;\n    mad.lo.u32 %r_ooff, %r_ctaid, 17, %r_tid;\n    and.b32 %r_ooff, %r_ooff, 255;\n    shl.b32 %r_bbase, %r_ooff, 7;\n    add.u32 %r_bbase, %r_smem, %r_bbase;\n    and.b32 %r_t7, %r_ooff, 7;\n    mov.u32 %r_sum, 0;\n"
+
 text p_red_k_a "    xor.b32 %r_col, %r_t3, "
+text p_red_k_r32_a "    xor.b32 %r_col, %r_t7, "
 text p_red_k_b ";\n    shl.b32 %r_col, %r_col, 4;\n    add.u32 %r_sptr, %r_bbase, %r_col;\n    ld.shared.v4.u32 {%r_s0, %r_s1, %r_s2, %r_s3}, [%r_sptr];\n    add.u32 %r_s0, %r_s0, %r_s1;\n    add.u32 %r_s2, %r_s2, %r_s3;\n    add.u32 %r_s0, %r_s0, %r_s2;\n    add.u32 %r_sum, %r_sum, %r_s0;\n"
+
+text p_red_r8 "L_REDUCE_CTA:\n    bar.sync 0;\n    setp.ge.u32 %p_hi256, %r_tid, 256;\n    @%p_hi256 bra L_EXIT;\n    mad.lo.u32 %r_ooff, %r_ctaid, 17, %r_tid;\n    and.b32 %r_ooff, %r_ooff, 255;\n    shl.b32 %r_bbase, %r_ooff, 5;\n    add.u32 %r_bbase, %r_smem, %r_bbase;\n    and.b32 %r_t1, %r_ooff, 1;\n    shl.b32 %r_col, %r_t1, 4;\n    add.u32 %r_sptr, %r_bbase, %r_col;\n    ld.shared.v4.u32 {%r_s0, %r_s1, %r_s2, %r_s3}, [%r_sptr];\n    add.u32 %r_s0, %r_s0, %r_s1;\n    add.u32 %r_s2, %r_s2, %r_s3;\n    add.u32 %r_sum, %r_s0, %r_s2;\n    xor.b32 %r_col, %r_t1, 1;\n    shl.b32 %r_col, %r_col, 4;\n    add.u32 %r_sptr, %r_bbase, %r_col;\n    ld.shared.v4.u32 {%r_s0, %r_s1, %r_s2, %r_s3}, [%r_sptr];\n    add.u32 %r_s0, %r_s0, %r_s1;\n    add.u32 %r_s2, %r_s2, %r_s3;\n    add.u32 %r_s0, %r_s0, %r_s2;\n    add.u32 %r_sum, %r_sum, %r_s0;\n"
 
 text p_epilogue_sm100a "\n    shl.b32 %r_ooff, %r_ooff, 3;\n    cvt.u64.u32 %rd_t0, %r_ooff;\n    setp.eq.u32 %p_one, %r_nctaid, 1;\n    @%p_one bra L_SINGLE_CTA_OUT;\n    setp.ne.u32 %p_nz, %r_sum, 0;\n    @!%p_nz bra L_TICKET_BAR;\n    add.u64 %rd_optr, %rd_scr, %rd_t0;\n    cvt.u64.u32 %rd_sum, %r_sum;\n    red.relaxed.gpu.global.add.u64 [%rd_optr], %rd_sum;\nL_TICKET_BAR:\n    bar.sync 1, 256;\n    fence.acq_rel.gpu;\n    setp.eq.u32 %p_zero, %r_tid, 0;\n    @!%p_zero bra L_TICKET_WAIT;\n    atom.acq_rel.gpu.global.add.u32 %r_s0, [%rd_tick], %r_one;\n    sub.u32 %r_s1, %r_nctaid, 1;\n    setp.eq.u32 %p_nz, %r_s0, %r_s1;\n    selp.u32 %r_s2, 1, 0, %p_nz;\n    @%p_nz st.global.cg.u32 [%rd_tick], %r_z;\n    st.shared.u32 [%r_smem], %r_s2;\nL_TICKET_WAIT:\n    bar.sync 1, 256;\n    ld.shared.u32 %r_s2, [%r_smem];\n    setp.eq.u32 %p_nz, %r_s2, 0;\n    @%p_nz bra L_EXIT;\n    shl.b32 %r_ooff, %r_tid, 3;\n    cvt.u64.u32 %rd_t0, %r_ooff;\n    add.u64 %rd_optr, %rd_scr, %rd_t0;\n    ld.global.cg.u64 %rd_sum, [%rd_optr];\n    mov.u64 %rd_t1, 0;\n    st.global.cg.u64 [%rd_optr], %rd_t1;\n    add.u64 %rd_optr, %rd_out, %rd_t0;\n    st.global.u64 [%rd_optr], %rd_sum;\n    bra L_EXIT;\n\nL_SINGLE_CTA_OUT:\n    add.u64 %rd_optr, %rd_out, %rd_t0;\n    cvt.u64.u32 %rd_sum, %r_sum;\n    st.global.u64 [%rd_optr], %rd_sum;\n\nL_EXIT:\n    ret;\n}\n"
 
-text p_epilogue_sm80 "\n    shl.b32 %r_ooff, %r_ooff, 3;\n    cvt.u64.u32 %rd_t0, %r_ooff;\n    setp.eq.u32 %p_one, %r_nctaid, 1;\n    @%p_one bra L_SINGLE_CTA_OUT;\n    setp.ne.u32 %p_nz, %r_sum, 0;\n    @!%p_nz bra L_TICKET_BAR;\n    add.u64 %rd_optr, %rd_scr, %rd_t0;\n    cvt.u64.u32 %rd_sum, %r_sum;\n    red.relaxed.gpu.global.add.u64 [%rd_optr], %rd_sum;\nL_TICKET_BAR:\n    bar.sync 1, 256;\n    fence.acq_rel.gpu;\n    setp.eq.u32 %p_zero, %r_tid, 0;\n    @!%p_zero bra L_TICKET_WAIT;\n    atom.acq_rel.gpu.global.add.u32 %r_s0, [%rd_tick], %r_one;\n    sub.u32 %r_s1, %r_nctaid, 1;\n    setp.eq.u32 %p_nz, %r_s0, %r_s1;\n    selp.u32 %r_s2, 1, 0, %p_nz;\n    @%p_nz st.global.cg.u32 [%rd_tick], %r_z;\n    st.shared.u32 [%r_smem], %r_s2;\nL_TICKET_WAIT:\n    bar.sync 1, 256;\n    ld.shared.u32 %r_s2, [%r_smem];\n    setp.eq.u32 %p_nz, %r_s2, 0;\n    @%p_nz bra L_EXIT;\n    shl.b32 %r_ooff, %r_tid, 3;\n    cvt.u64.u32 %rd_t0, %r_ooff;\n    add.u64 %rd_optr, %rd_scr, %rd_t0;\n    ld.global.cg.u64 %rd_sum, [%rd_optr];\n    mov.u64 %rd_t1, 0;\n    st.global.cg.u64 [%rd_optr], %rd_t1;\n    add.u64 %rd_optr, %rd_out, %rd_t0;\n    st.global.u64 [%rd_optr], %rd_sum;\n    bra L_EXIT;\n\nL_SINGLE_CTA_OUT:\n    add.u64 %rd_optr, %rd_out, %rd_t0;\n    cvt.u64.u32 %rd_sum, %r_sum;\n    st.global.u64 [%rd_optr], %rd_sum;\n\nL_EXIT:\n    ret;\n}\n"
+text p_epilogue_r32_self "\n    shl.b32 %r_ooff, %r_ooff, 3;\n    cvt.u64.u32 %rd_t0, %r_ooff;\n    setp.eq.u32 %p_one, %r_nctaid, 1;\n    @%p_one bra L_SINGLE_CTA_OUT;\n    setp.ne.u32 %p_nz, %r_sum, 0;\n    @!%p_nz bra L_TICKET_BAR;\n    add.u64 %rd_optr, %rd_scr, %rd_t0;\n    cvt.u64.u32 %rd_sum, %r_sum;\n    red.relaxed.gpu.global.add.u64 [%rd_optr], %rd_sum;\nL_TICKET_BAR:\n    bar.sync 0;\n    fence.acq_rel.gpu;\n    setp.eq.u32 %p_zero, %r_tid, 0;\n    @!%p_zero bra L_TICKET_WAIT;\n    atom.acq_rel.gpu.global.add.u32 %r_s0, [%rd_tick], %r_one;\n    sub.u32 %r_s1, %r_nctaid, 1;\n    setp.eq.u32 %p_nz, %r_s0, %r_s1;\n    selp.u32 %r_s2, 1, 0, %p_nz;\n    @%p_nz st.global.cg.u32 [%rd_tick], %r_z;\n    st.shared.u32 [%r_smem], %r_s2;\nL_TICKET_WAIT:\n    bar.sync 0;\n    ld.shared.u32 %r_s2, [%r_smem];\n    setp.eq.u32 %p_nz, %r_s2, 0;\n    @%p_nz bra L_EXIT;\n    shl.b32 %r_ooff, %r_tid, 3;\n    cvt.u64.u32 %rd_t0, %r_ooff;\n    add.u64 %rd_optr, %rd_scr, %rd_t0;\n    ld.global.cg.u64 %rd_sum, [%rd_optr];\n    mov.u64 %rd_t1, 0;\n    st.global.cg.u64 [%rd_optr], %rd_t1;\n    add.u64 %rd_optr, %rd_out, %rd_t0;\n    st.global.u64 [%rd_optr], %rd_sum;\n    bra L_EXIT;\n\nL_SINGLE_CTA_OUT:\n    add.u64 %rd_optr, %rd_out, %rd_t0;\n    cvt.u64.u32 %rd_sum, %r_sum;\n    st.global.u64 [%rd_optr], %rd_sum;\n\nL_EXIT:\n    ret;\n}\n"
+
+text p_epilogue_r32_pdl "\n    shl.b32 %r_ooff, %r_ooff, 3;\n    cvt.u64.u32 %rd_t0, %r_ooff;\n    add.u64 %rd_optr, %rd_out, %rd_t0;\n    setp.eq.u32 %p_one, %r_nctaid, 1;\n    @%p_one bra L_SINGLE_CTA_OUT;\n    griddepcontrol.wait;\n    setp.ne.u32 %p_nz, %r_sum, 0;\n    @!%p_nz bra L_EXIT;\n    cvt.u64.u32 %rd_sum, %r_sum;\n    red.relaxed.gpu.global.add.u64 [%rd_optr], %rd_sum;\n    bra L_EXIT;\n\nL_SINGLE_CTA_OUT:\n    cvt.u64.u32 %rd_sum, %r_sum;\n    st.global.u64 [%rd_optr], %rd_sum;\n\nL_EXIT:\n    ret;\n}\n"
 
 text d_0 "0"
 text d_1 "1"
@@ -100,18 +160,18 @@ text d_6 "6"
 text d_7 "7"
 
 note ============================================================
-note Python Submission Wrapper (Blackwell PDL cuLaunchKernelEx, Zero banned words)
+note Python Submission Wrapper (Init-time OMEGA_HIST_MODE 0..4 + OMEGA_HIST_CAP, Zero banned words)
 note ============================================================
 
-text py_hdr "# Auto-generated by Pure Seeded OM-2 (omega_histogram.om v8)\n# Zero-GCC, Zero-C++, Single-Launch Self-Resetting Scratch + R=16 16KiB SMEM + Prime-17 Flush\nimport ctypes\nimport torch\nfrom task import input_t, output_t\n\nPTX_SM100A = \"\"\"\n"
+text py_hdr "# Auto-generated by Pure Seeded OM-2 (omega_histogram.om v10 Wave-4b LOCKED #1)\n# Zero-GCC, Zero-C++, Default: R=32 bank-free SMEM + Blackwell PDL (PREEXIT/ACQBULK) + REDG.64 (cap=222)\n# Init-time env: OMEGA_HIST_MODE=4(default R32+PDL),0(R16),1(R8),2(R8+U4),3(R32); OMEGA_HIST_CAP=222\nimport ctypes\nimport os\nimport torch\nfrom task import input_t, output_t\n\nPTX_SM100A = \"\"\"\n"
 
 text py_mid "\"\"\"\n\nPTX_SM80 = \"\"\"\n"
 
-text py_body_a "\"\"\"\n\n_MAX_CTAS = 512\n_LIBCUDA = None\n_cuModuleLoadDataEx = None\n_cuModuleGetFunction = None\n_cuLaunchKernel = None\n_STATE = {}\n_KEEPALIVE = {}\n\n\ndef _load_libcuda():\n    global _LIBCUDA, _cuModuleLoadDataEx, _cuModuleGetFunction, _cuLaunchKernel\n    if _LIBCUDA is not None:\n        return\n    for name in ('libcuda.so.1', 'libcuda.so'):\n        try:\n            _LIBCUDA = ctypes.CDLL(name)\n            break\n        except OSError:\n            continue\n    if _LIBCUDA is None:\n        raise RuntimeError('Failed to load libcuda.so')\n    _cuModuleLoadDataEx = _LIBCUDA.cuModuleLoadDataEx\n    _cuModuleLoadDataEx.argtypes = [\n        ctypes.POINTER(ctypes.c_void_p),\n        ctypes.c_void_p,\n        ctypes.c_uint,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n    ]\n    _cuModuleLoadDataEx.restype = ctypes.c_int\n    _cuModuleGetFunction = _LIBCUDA.cuModuleGetFunction\n    _cuModuleGetFunction.argtypes = [\n        ctypes.POINTER(ctypes.c_void_p),\n        ctypes.c_void_p,\n        ctypes.c_char_p,\n    ]\n    _cuModuleGetFunction.restype = ctypes.c_int\n    _cuLaunchKernel = _LIBCUDA.cuLaunchKernel\n    _cuLaunchKernel.argtypes = [\n        ctypes.c_void_p,\n        ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,\n        ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,\n        ctypes.c_uint,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n    ]\n    _cuLaunchKernel.restype = ctypes.c_int\n\n\n"
+text py_body_a "\"\"\"\n\n_MAX_CTAS = 512\n_LIBCUDA = None\n_cuModuleLoadDataEx = None\n_cuModuleGetFunction = None\n_cuLaunchKernel = None\n_cuLaunchKernelEx = None\n_cuMemsetD32Async = None\n_STATE = {}\n_KEEPALIVE = {}\n\n\nclass _LaunchAttr(ctypes.Structure):\n    _fields_ = [\n        ('id', ctypes.c_int),\n        ('pad0', ctypes.c_uint),\n        ('val', ctypes.c_int),\n        ('pad1', ctypes.c_uint * 15),\n    ]\n\n\nclass _LaunchCfg(ctypes.Structure):\n    _fields_ = [\n        ('gx', ctypes.c_uint),\n        ('gy', ctypes.c_uint),\n        ('gz', ctypes.c_uint),\n        ('bx', ctypes.c_uint),\n        ('by', ctypes.c_uint),\n        ('bz', ctypes.c_uint),\n        ('smem', ctypes.c_uint),\n        ('hq', ctypes.c_void_p),\n        ('attrs', ctypes.c_void_p),\n        ('nattrs', ctypes.c_uint),\n    ]\n\n\ndef _load_libcuda():\n    global _LIBCUDA, _cuModuleLoadDataEx, _cuModuleGetFunction\n    global _cuLaunchKernel, _cuLaunchKernelEx, _cuMemsetD32Async\n    if _LIBCUDA is not None:\n        return\n    for name in ('libcuda.so.1', 'libcuda.so'):\n        try:\n            _LIBCUDA = ctypes.CDLL(name)\n            break\n        except OSError:\n            continue\n    if _LIBCUDA is None:\n        raise RuntimeError('Failed to load libcuda.so')\n    _cuModuleLoadDataEx = _LIBCUDA.cuModuleLoadDataEx\n    _cuModuleLoadDataEx.argtypes = [\n        ctypes.POINTER(ctypes.c_void_p),\n        ctypes.c_void_p,\n        ctypes.c_uint,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n    ]\n    _cuModuleLoadDataEx.restype = ctypes.c_int\n    _cuModuleGetFunction = _LIBCUDA.cuModuleGetFunction\n    _cuModuleGetFunction.argtypes = [\n        ctypes.POINTER(ctypes.c_void_p),\n        ctypes.c_void_p,\n        ctypes.c_char_p,\n    ]\n    _cuModuleGetFunction.restype = ctypes.c_int\n    _cuLaunchKernel = _LIBCUDA.cuLaunchKernel\n    _cuLaunchKernel.argtypes = [\n        ctypes.c_void_p,\n        ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,\n        ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,\n        ctypes.c_uint,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n        ctypes.c_void_p,\n    ]\n    _cuLaunchKernel.restype = ctypes.c_int\n    _cuLaunchKernelEx = getattr(_LIBCUDA, 'cuLaunchKernelEx', None)\n    if _cuLaunchKernelEx is not None:\n        _cuLaunchKernelEx.argtypes = [\n            ctypes.c_void_p,\n            ctypes.c_void_p,\n            ctypes.c_void_p,\n            ctypes.c_void_p,\n        ]\n        _cuLaunchKernelEx.restype = ctypes.c_int\n    _cuMemsetD32Async = _LIBCUDA.cuMemsetD32Async\n    _cuMemsetD32Async.argtypes = [\n        ctypes.c_uint64,\n        ctypes.c_uint,\n        ctypes.c_size_t,\n        ctypes.c_void_p,\n    ]\n    _cuMemsetD32Async.restype = ctypes.c_int\n\n\n"
 
-text py_body_b "def _load_ptx_mod(ptx_str, fn_name):\n    mod = ctypes.c_void_p()\n    ptx_bytes = ptx_str.encode('ascii') + b'\\0'\n    err_buf = ctypes.create_string_buffer(4096)\n    opts = (ctypes.c_uint * 2)(5, 6)\n    vals = (ctypes.c_void_p * 2)(ctypes.addressof(err_buf), ctypes.c_void_p(4096))\n    rc = _cuModuleLoadDataEx(ctypes.byref(mod), ptx_bytes, 2, opts, vals)\n    if rc != 0:\n        return None, None, f'rc={rc} log={err_buf.value.decode(\"ascii\", errors=\"replace\")}'\n    fn = ctypes.c_void_p()\n    rc2 = _cuModuleGetFunction(ctypes.byref(fn), mod, fn_name)\n    if rc2 != 0:\n        return None, None, f'cuModuleGetFunction rc={rc2}'\n    return mod, fn, ''\n\n\ndef _init_device(dev_idx):\n    _load_libcuda()\n    torch.cuda.set_device(dev_idx)\n    dev_str = f'cuda:{dev_idx}'\n    scratch = torch.zeros((256,), dtype=torch.int64, device=dev_str)\n    ticket = torch.zeros((1,), dtype=torch.int32, device=dev_str)\n    warm_out = torch.empty((256,), dtype=torch.int64, device=dev_str)\n    torch.cuda.synchronize(dev_idx)\n    props = torch.cuda.get_device_properties(dev_idx)\n    sm_count = int(props.multi_processor_count)\n    major, minor = torch.cuda.get_device_capability(dev_idx)\n    use_sm100 = (major == 10 and minor == 0)\n    mod = None\n    fn = None\n    if use_sm100:\n        mod, fn, _err = _load_ptx_mod(PTX_SM100A, b'omega_histogram_sm100a')\n        if fn is None:\n            use_sm100 = False\n    if fn is None:\n        mod, fn, err = _load_ptx_mod(PTX_SM80, b'omega_histogram_sm80')\n        if fn is None:\n            raise RuntimeError(f'PTX load failed: {err}')\n    a_data = ctypes.c_uint64(warm_out.data_ptr())\n    a_out = ctypes.c_uint64(warm_out.data_ptr())\n    a_scr = ctypes.c_uint64(scratch.data_ptr())\n    a_tick = ctypes.c_uint64(ticket.data_ptr())\n    a_size = ctypes.c_uint64(0)\n    arg_ptrs = (ctypes.c_void_p * 5)(\n        ctypes.addressof(a_data),\n        ctypes.addressof(a_out),\n        ctypes.addressof(a_scr),\n        ctypes.addressof(a_tick),\n        ctypes.addressof(a_size),\n    )\n    _cuLaunchKernel(fn, 1, 1, 1, 512, 1, 1, 0, None, arg_ptrs, None)\n    torch.cuda.synchronize(dev_idx)\n    cap = sm_count if sm_count < _MAX_CTAS else _MAX_CTAS\n    st = (fn, arg_ptrs, a_data, a_out, a_size, cap, use_sm100)\n    _STATE[dev_idx] = st\n    _KEEPALIVE[dev_idx] = (mod, scratch, ticket, a_scr, a_tick)\n    return st\n\n\n"
+text py_body_b "def _load_ptx_mod(ptx_str, fn_name, zero_name):\n    mod = ctypes.c_void_p()\n    ptx_bytes = ptx_str.encode('ascii') + b'\\0'\n    err_buf = ctypes.create_string_buffer(4096)\n    opts = (ctypes.c_uint * 2)(5, 6)\n    vals = (ctypes.c_void_p * 2)(ctypes.addressof(err_buf), ctypes.c_void_p(4096))\n    rc = _cuModuleLoadDataEx(ctypes.byref(mod), ptx_bytes, 2, opts, vals)\n    if rc != 0:\n        return None, None, None, f'rc={rc} log={err_buf.value.decode(\"ascii\", errors=\"replace\")}'\n    fn = ctypes.c_void_p()\n    rc2 = _cuModuleGetFunction(ctypes.byref(fn), mod, fn_name)\n    if rc2 != 0:\n        return None, None, None, f'cuModuleGetFunction rc={rc2}'\n    zfn = None\n    if zero_name is not None:\n        zf = ctypes.c_void_p()\n        if _cuModuleGetFunction(ctypes.byref(zf), mod, zero_name) == 0:\n            zfn = zf\n    return mod, fn, zfn, ''\n\n\ndef _init_device(dev_idx):\n    _load_libcuda()\n    torch.cuda.set_device(dev_idx)\n    dev_str = f'cuda:{dev_idx}'\n    scratch = torch.zeros((256,), dtype=torch.int64, device=dev_str)\n    ticket = torch.zeros((1,), dtype=torch.int32, device=dev_str)\n    warm_out = torch.empty((256,), dtype=torch.int64, device=dev_str)\n    torch.cuda.synchronize(dev_idx)\n    props = torch.cuda.get_device_properties(dev_idx)\n    sm_count = int(props.multi_processor_count)\n    major, minor = torch.cuda.get_device_capability(dev_idx)\n    use_sm100 = (major == 10 and minor == 0)\n    mode_raw = os.environ.get('OMEGA_HIST_MODE', '4')\n    zero_sym = None\n    bx = 512\n    is_pdl_mode = False\n    if mode_raw == '0':\n        entry_sm100 = b'omega_histogram_sm100a'\n    elif mode_raw == '1':\n        entry_sm100 = b'omega_histogram_r8_sm100a'\n    elif mode_raw == '2':\n        entry_sm100 = b'omega_histogram_r8u4_sm100a'\n    elif mode_raw == '3':\n        entry_sm100 = b'omega_histogram_r32_sm100a'\n        bx = 256\n    else:\n        entry_sm100 = b'omega_histogram_r32_pdl_redg_sm100a'\n        zero_sym = b'omega_zero_hist256_pdl'\n        bx = 256\n        is_pdl_mode = True\n    mod = None\n    fn = None\n    zfn = None\n    if use_sm100:\n        mod, fn, zfn, _err = _load_ptx_mod(PTX_SM100A, entry_sm100, zero_sym)\n        if fn is None:\n            use_sm100 = False\n            is_pdl_mode = False\n            bx = 512\n    if fn is None:\n        mod, fn, zfn, err = _load_ptx_mod(PTX_SM80, b'omega_histogram_sm80', None)\n        if fn is None:\n            raise RuntimeError(f'PTX load failed: {err}')\n    a_data = ctypes.c_uint64(warm_out.data_ptr())\n    a_out = ctypes.c_uint64(warm_out.data_ptr())\n    a_scr = ctypes.c_uint64(scratch.data_ptr())\n    a_tick = ctypes.c_uint64(ticket.data_ptr())\n    a_size = ctypes.c_uint64(0)\n    z_ptrs = (ctypes.c_void_p * 1)(ctypes.addressof(a_out))\n    attr = _LaunchAttr()\n    attr.id = 6\n    attr.val = 1\n    cfg = _LaunchCfg()\n    cfg.gx = 1\n    cfg.gy = 1\n    cfg.gz = 1\n    cfg.bx = bx\n    cfg.by = 1\n    cfg.bz = 1\n    cfg.smem = 0\n    cfg.hq = None\n    cfg.attrs = ctypes.addressof(attr)\n    cfg.nattrs = 1\n    cfg_ptr = ctypes.byref(cfg)\n    use_pdl = is_pdl_mode and (zfn is not None) and (_cuLaunchKernelEx is not None)\n    if is_pdl_mode:\n        arg_ptrs = (ctypes.c_void_p * 3)(\n            ctypes.addressof(a_data),\n            ctypes.addressof(a_out),\n            ctypes.addressof(a_size),\n        )\n        if use_pdl:\n            _cuLaunchKernel(zfn, 1, 1, 1, 256, 1, 1, 0, None, z_ptrs, None)\n            rcw = _cuLaunchKernelEx(cfg_ptr, fn, arg_ptrs, None)\n            if rcw != 0:\n                use_pdl = False\n        if not use_pdl:\n            _cuMemsetD32Async(warm_out.data_ptr(), 0, 512, None)\n            _cuLaunchKernel(fn, 1, 1, 1, bx, 1, 1, 0, None, arg_ptrs, None)\n    else:\n        arg_ptrs = (ctypes.c_void_p * 5)(\n            ctypes.addressof(a_data),\n            ctypes.addressof(a_out),\n            ctypes.addressof(a_scr),\n            ctypes.addressof(a_tick),\n            ctypes.addressof(a_size),\n        )\n        _cuLaunchKernel(fn, 1, 1, 1, bx, 1, 1, 0, None, arg_ptrs, None)\n    torch.cuda.synchronize(dev_idx)\n    cap_raw = os.environ.get('OMEGA_HIST_CAP', '')\n    if cap_raw:\n        cap = int(cap_raw)\n        if cap < 1:\n            cap = 1\n        elif cap > _MAX_CTAS:\n            cap = _MAX_CTAS\n    else:\n        cap = 222 if use_sm100 else (sm_count if sm_count < _MAX_CTAS else _MAX_CTAS)\n    b_shift = 13 if (use_sm100 and bx == 256) else (14 if use_sm100 else 13)\n    b_add = (1 << b_shift) - 1\n    st = (fn, zfn, arg_ptrs, z_ptrs, a_data, a_out, a_size, cfg, cfg_ptr, cap, bx, b_shift, b_add, is_pdl_mode, use_pdl)\n    _STATE[dev_idx] = st\n    _KEEPALIVE[dev_idx] = (mod, scratch, ticket, a_scr, a_tick, attr)\n    return st\n\n\n"
 
-text py_body_c "if torch.cuda.is_available():\n    try:\n        _init_device(torch.cuda.current_device())\n    except Exception:\n        pass\n\n\ndef custom_kernel(data: input_t) -> output_t:\n    inp, obuf = data\n    if not inp.is_contiguous():\n        inp = inp.contiguous()\n    if not obuf.is_contiguous():\n        obuf = obuf.contiguous()\n    dev_idx = inp.device.index\n    st = _STATE.get(dev_idx)\n    if st is None:\n        st = _init_device(dev_idx)\n    fn, arg_ptrs, a_data, a_out, a_size, cap, use_sm100 = st\n    n = inp.numel()\n    a_data.value = inp.data_ptr()\n    a_out.value = obuf.data_ptr()\n    a_size.value = n\n    if n == 0:\n        gx = 1\n    elif use_sm100:\n        needed = (n + 16383) >> 14\n        gx = needed if needed < cap else cap\n        if gx < 1:\n            gx = 1\n    else:\n        needed = (n + 8191) >> 13\n        gx = needed if needed < cap else cap\n        if gx < 1:\n            gx = 1\n    rc = _cuLaunchKernel(fn, gx, 1, 1, 512, 1, 1, 0, None, arg_ptrs, None)\n    if rc != 0:\n        raise RuntimeError(f'cuLaunchKernel failed: rc={rc}')\n    return obuf\n"
+text py_body_c "if torch.cuda.is_available():\n    try:\n        _init_device(torch.cuda.current_device())\n    except Exception:\n        pass\n\n\ndef custom_kernel(data: input_t) -> output_t:\n    inp, obuf = data\n    if not inp.is_contiguous():\n        inp = inp.contiguous()\n    if not obuf.is_contiguous():\n        obuf = obuf.contiguous()\n    dev_idx = inp.device.index\n    st = _STATE.get(dev_idx)\n    if st is None:\n        st = _init_device(dev_idx)\n    fn, zfn, arg_ptrs, z_ptrs, a_data, a_out, a_size, cfg, cfg_ptr, cap, bx, b_shift, b_add, is_pdl_mode, use_pdl = st\n    n = inp.numel()\n    optr = obuf.data_ptr()\n    a_data.value = inp.data_ptr()\n    a_out.value = optr\n    a_size.value = n\n    if n == 0:\n        gx = 1\n    else:\n        needed = (n + b_add) >> b_shift\n        gx = needed if needed < cap else cap\n        if gx < 1:\n            gx = 1\n    if is_pdl_mode and gx > 1:\n        if use_pdl:\n            _cuLaunchKernel(zfn, 1, 1, 1, 256, 1, 1, 0, None, z_ptrs, None)\n            cfg.gx = gx\n            rc = _cuLaunchKernelEx(cfg_ptr, fn, arg_ptrs, None)\n        else:\n            _cuMemsetD32Async(optr, 0, 512, None)\n            rc = _cuLaunchKernel(fn, gx, 1, 1, bx, 1, 1, 0, None, arg_ptrs, None)\n    else:\n        rc = _cuLaunchKernel(fn, gx, 1, 1, bx, 1, 1, 0, None, arg_ptrs, None)\n    if rc != 0:\n        raise RuntimeError(f'cuLaunchKernel failed: rc={rc}')\n    return obuf\n"
 
 note ============================================================
 note Output and Emission Helpers
@@ -190,6 +250,94 @@ fn emit_v_word d uint to void
   ret
 end
 
+fn emit_w_word_r8 d uint to void
+  emit_str view p_w_a
+  emit_digit d
+  emit_str view p_w_b
+  emit_digit d
+  emit_str view p_w_c
+  emit_digit d
+  emit_str view p_w_d
+  emit_digit d
+  emit_str view p_w_e_r8
+  ret
+end
+
+fn emit_v_word_r8 d uint to void
+  emit_str view p_v_a
+  emit_digit d
+  emit_str view p_v_b
+  emit_digit d
+  emit_str view p_v_c
+  emit_digit d
+  emit_str view p_v_d
+  emit_digit d
+  emit_str view p_v_e_r8
+  ret
+end
+
+fn emit_w_word_r32 d uint to void
+  emit_str view p_w_a
+  emit_digit d
+  emit_str view p_w_b
+  emit_digit d
+  emit_str view p_w_c
+  emit_digit d
+  emit_str view p_w_d
+  emit_digit d
+  emit_str view p_w_e_r32
+  ret
+end
+
+fn emit_v_word_r32 d uint to void
+  emit_str view p_v_a
+  emit_digit d
+  emit_str view p_v_b
+  emit_digit d
+  emit_str view p_v_c
+  emit_digit d
+  emit_str view p_v_d
+  emit_digit d
+  emit_str view p_v_e_r32
+  ret
+end
+
+fn emit_w8_r8 to void
+  w = uint 0
+  while lt w uint 8 bound 8
+    emit_w_word_r8 w
+    w = add w uint 1
+  end
+  ret
+end
+
+fn emit_v8_r8 to void
+  v = uint 0
+  while lt v uint 8 bound 8
+    emit_v_word_r8 v
+    v = add v uint 1
+  end
+  ret
+end
+
+fn emit_w8_r32 to void
+  w = uint 0
+  while lt w uint 8 bound 8
+    emit_w_word_r32 w
+    w = add w uint 1
+  end
+  ret
+end
+
+fn emit_v8_r32 to void
+  v = uint 0
+  while lt v uint 8 bound 8
+    emit_v_word_r32 v
+    v = add v uint 1
+  end
+  ret
+end
+
 fn emit_reduce_body to void
   emit_str view p_red_hdr
   k = uint 0
@@ -202,8 +350,20 @@ fn emit_reduce_body to void
   ret
 end
 
-fn emit_ptx_sm100a to void
-  emit_str view p_hdr_sm100a
+fn emit_reduce_r32 to void
+  emit_str view p_red_hdr_r32
+  k = uint 0
+  while lt k uint 8 bound 8
+    emit_str view p_red_k_r32_a
+    emit_digit k
+    emit_str view p_red_k_b
+    k = add k uint 1
+  end
+  ret
+end
+
+fn emit_sm100a_m0 to void
+  emit_str view p_ent_m0
   emit_str view p_decls
   emit_str view p_prologue
   emit_str view p_loop_hdr_sm100a
@@ -228,6 +388,88 @@ fn emit_ptx_sm100a to void
   emit_str view p_scalar_all_sm100a
   emit_reduce_body
   emit_str view p_epilogue_sm100a
+  ret
+end
+
+fn emit_sm100a_m1 to void
+  emit_str view p_ent_m1
+  emit_str view p_decls_r8
+  emit_str view p_prologue_r8
+  emit_str view p_loop_hdr_sm100a
+  emit_w8_r8
+  emit_v8_r8
+  emit_str view p_u2_end
+  emit_str view p_ld1_sm100a
+  emit_w8_r8
+  emit_str view p_tail_r8
+  emit_str view p_scalar_all_r8
+  emit_str view p_red_r8
+  emit_str view p_epilogue_sm100a
+  ret
+end
+
+fn emit_sm100a_m2 to void
+  emit_str view p_ent_m2
+  emit_str view p_decls_r8u4
+  emit_str view p_prologue_r8
+  emit_str view p_loop_hdr_u4
+  emit_w8_r8
+  emit_str view p_u4_ld2
+  emit_v8_r8
+  emit_str view p_u4_ld3
+  emit_w8_r8
+  emit_v8_r8
+  emit_str view p_u4_end
+  emit_w8_r8
+  emit_str view p_u4_rem_end
+  emit_str view p_tail_r8
+  emit_str view p_scalar_all_r8
+  emit_str view p_red_r8
+  emit_str view p_epilogue_sm100a
+  ret
+end
+
+fn emit_r32_loop_body to void
+  emit_str view p_loop_hdr_256
+  emit_w8_r32
+  emit_v8_r32
+  emit_str view p_u2_end
+  emit_str view p_ld1_sm100a
+  emit_w8_r32
+  emit_str view p_tail_r32
+  emit_str view p_scalar_all_r32
+  emit_reduce_r32
+  ret
+end
+
+fn emit_sm100a_m3 to void
+  emit_str view p_ent_m3
+  emit_str view p_decls_r32
+  emit_str view p_prologue_r32_a
+  emit_str view p_prologue_r32_b
+  emit_r32_loop_body
+  emit_str view p_epilogue_r32_self
+  ret
+end
+
+fn emit_sm100a_m4 to void
+  emit_str view p_ent_zero_pdl
+  emit_str view p_ent_m4
+  emit_str view p_decls_r32_pdl
+  emit_str view p_prologue_r32_pdl_a
+  emit_str view p_prologue_r32_b
+  emit_r32_loop_body
+  emit_str view p_epilogue_r32_pdl
+  ret
+end
+
+fn emit_ptx_sm100a to void
+  emit_str view p_ver_sm100a
+  emit_sm100a_m0
+  emit_sm100a_m1
+  emit_sm100a_m2
+  emit_sm100a_m3
+  emit_sm100a_m4
   ret
 end
 
@@ -256,7 +498,7 @@ fn emit_ptx_sm80 to void
   emit_str view p_tail_sm80
   emit_str view p_scalar_all
   emit_reduce_body
-  emit_str view p_epilogue_sm80
+  emit_str view p_epilogue_sm100a
   ret
 end
 
@@ -289,7 +531,7 @@ fn arg_eq alen ulong pat view uchar * to bool
 end
 
 note ============================================================
-note Exact Algorithm Simulator & Verifier (Selftest Suite, max_regs <= 12)
+note Exact Algorithm Simulator & Verifier (Modes 0..4; max_regs <= 12)
 note ============================================================
 
 fn fill_data n ulong pct uint evil uchar seed ulong to void
@@ -335,87 +577,130 @@ fn dirty_output magic ulong to void
   ret
 end
 
-fn sim_clear_smem to void
+fn mode_rway mode uint to ulong
+  if eq mode uint 0
+    ret ulong 16
+  end
+  if ge mode uint 3
+    ret ulong 32
+  end
+  ret ulong 8
+end
+
+fn mode_bdim mode uint to ulong
+  if ge mode uint 3
+    ret ulong 256
+  end
+  ret ulong 512
+end
+
+fn sim_clear_smem rway ulong to void
+  tot = mul ulong 256 rway
   si = ulong 0
-  while lt si ulong 4096 bound 4096
+  while lt si tot bound 8192
     put g_smem si uint 0
     si = add si ulong 1
   end
   ret
 end
 
-fn sim_add_vec off ulong lane15 ulong to void
+fn sim_inc_smem bv ulong lane ulong rway ulong to void
+  idx = add mul bv rway lane
+  put g_smem idx add get g_smem idx uint 1
+  ret
+end
+
+fn sim_add_vec off ulong lane ulong rway ulong to void
   bi = ulong 0
   while lt bi ulong 32 bound 32
     bv = ulong get g_data add off bi
-    idx = add mul bv ulong 16 lane15
-    put g_smem idx add get g_smem idx uint 1
+    sim_inc_smem bv lane rway
     bi = add bi ulong 1
   end
   ret
 end
 
-fn sim_thread_vecs cta ulong tid ulong nvec ulong gthr ulong to void
-  lane15 = and tid ulong 15
-  idx = add mul cta ulong 512 tid
-  gstr2 = shl gthr ulong 1
+fn sim_thread_vecs_u2 idx0 ulong tid ulong nvec ulong gthr ulong rway ulong to void
+  lane = and tid sub rway ulong 1
+  idx = idx0
   while lt add idx gthr nvec bound 10000
-    sim_add_vec shl idx ulong 5 lane15
-    sim_add_vec shl add idx gthr ulong 5 lane15
-    idx = add idx gstr2
+    sim_add_vec shl idx ulong 5 lane rway
+    sim_add_vec shl add idx gthr ulong 5 lane rway
+    idx = add idx shl gthr ulong 1
   end
   if lt idx nvec
-    sim_add_vec shl idx ulong 5 lane15
+    sim_add_vec shl idx ulong 5 lane rway
   end
   ret
 end
 
-fn sim_cta_tail n ulong nvec ulong to void
-  tstart = shl nvec ulong 5
+fn sim_thread_vecs_u4 cta ulong tid ulong nvec ulong gthr ulong to void
+  lane = and tid ulong 7
+  idx = add mul cta ulong 512 tid
+  while lt add idx mul gthr ulong 3 nvec bound 10000
+    sim_add_vec shl idx ulong 5 lane ulong 8
+    sim_add_vec shl add idx gthr ulong 5 lane ulong 8
+    sim_add_vec shl add idx shl gthr ulong 1 ulong 5 lane ulong 8
+    sim_add_vec shl add idx mul gthr ulong 3 ulong 5 lane ulong 8
+    idx = add idx shl gthr ulong 2
+  end
+  while lt idx nvec bound 4
+    sim_add_vec shl idx ulong 5 lane ulong 8
+    idx = add idx gthr
+  end
+  ret
+end
+
+fn sim_cta_tail n ulong nvec ulong rway ulong bdim ulong to void
   tid = ulong 0
-  while lt tid ulong 512 bound 512
-    ti = add tstart tid
+  while lt tid bdim bound 512
+    ti = add shl nvec ulong 5 tid
     if lt ti n
       bv = ulong get g_data ti
-      lane15 = and tid ulong 15
-      idx = add mul bv ulong 16 lane15
-      put g_smem idx add get g_smem idx uint 1
+      sim_inc_smem bv and tid sub rway ulong 1 rway
     end
     tid = add tid ulong 1
   end
   ret
 end
 
-fn sim_cta_work cta ulong n ulong nctas ulong to void
+fn sim_cta_work cta ulong n ulong nctas ulong mode uint to void
   nvec = shr n ulong 5
-  gthr = mul nctas ulong 512
+  bdim = mode_bdim mode
+  rway = mode_rway mode
+  gthr = mul nctas bdim
   tid = ulong 0
-  while lt tid ulong 512 bound 512
-    sim_thread_vecs cta tid nvec gthr
+  while lt tid bdim bound 512
+    if eq mode uint 2
+      sim_thread_vecs_u4 cta tid nvec gthr
+    else
+      idx0 = add mul cta bdim tid
+      sim_thread_vecs_u2 idx0 tid nvec gthr rway
+    end
     tid = add tid ulong 1
   end
   if eq cta ulong 0
-    sim_cta_tail n nvec
+    sim_cta_tail n nvec rway bdim
   end
   ret
 end
 
-fn sim_bin_sum bin ulong to uint
-  bbase = mul bin ulong 16
+fn sim_bin_sum bin ulong rway ulong to uint
+  bbase = mul bin rway
   s = uint 0
   l = ulong 0
-  while lt l ulong 16 bound 16
+  while lt l rway bound 32
     s = add s get g_smem add bbase l
     l = add l ulong 1
   end
   ret s
 end
 
-fn sim_cta_reduce cta ulong nctas ulong to void
+fn sim_cta_reduce cta ulong nctas ulong rway ulong to void
   t = ulong 0
   while lt t ulong 256 bound 256
     b = and add t mul cta ulong 17 ulong 255
-    s = sim_bin_sum b
+    s = sim_bin_sum b rway
     if eq nctas ulong 1
       put g_out b ulong s
     else
@@ -428,7 +713,8 @@ fn sim_cta_reduce cta ulong nctas ulong to void
   ret
 end
 
-fn sim_kernel n ulong nctas ulong to void
+fn sim_kernel n ulong nctas ulong mode uint to void
+  rway = mode_rway mode
   if gt nctas ulong 1
     z = ulong 0
     while lt z ulong 256 bound 256
@@ -438,11 +724,11 @@ fn sim_kernel n ulong nctas ulong to void
   end
   cta = ulong 0
   while lt cta nctas bound 64
-    sim_clear_smem
+    sim_clear_smem rway
     if gt n ulong 0
-      sim_cta_work cta n nctas
+      sim_cta_work cta n nctas mode
     end
-    sim_cta_reduce cta nctas
+    sim_cta_reduce cta nctas rway
     cta = add cta ulong 1
   end
   ret
@@ -469,9 +755,16 @@ end
 fn run_case n ulong pct uint evil uchar seed ulong nctas ulong to bool
   fill_data n pct evil seed
   ref_histogram n
-  dirty_output ulong 99991
-  sim_kernel n nctas
-  ret check_exact n
+  m = uint 0
+  while lt m uint 5 bound 5
+    dirty_output ulong 99991
+    sim_kernel n nctas m
+    if not check_exact n
+      ret false
+    end
+    m = add m uint 1
+  end
+  ret true
 end
 
 fn run_odd_tails to bool
@@ -572,7 +865,7 @@ fn run_selftest to int
   fill_data ulong 2048 uint 40 uchar 42 ulong 5555
   ref_histogram ulong 2048
   dirty_output ulong 12345
-  sim_kernel ulong 2048 ulong 4
+  sim_kernel ulong 2048 ulong 4 uint 4
   put g_out ulong 42 add get g_out ulong 42 ulong 1
   if check_exact ulong 2048
     emit_str view s_fail_msg

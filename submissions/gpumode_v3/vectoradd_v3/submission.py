@@ -5,6 +5,7 @@ Zero C/C++/CUDA-C++, zero torch.empty allocation, direct libcuda.so cuLaunchKern
 """
 
 import ctypes
+import os
 import torch
 from task import input_t, output_t
 
@@ -123,6 +124,592 @@ $L_SCALAR_TAIL:
     st.global.b16 [%rd11], %h2;
 
 $L_DONE:
+    ret;
+}
+
+.visible .entry omega_vectoradd_m1_sm100a(
+    .param .u64 param_a,
+    .param .u64 param_b,
+    .param .u64 param_c,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .reg .pred %p<5>;
+    .reg .b16  %h<4>;
+    .reg .b32  %va<8>, %vb<8>, %wa<8>, %wb<8>;
+    .reg .u32  %r<7>;
+    .reg .u64  %rd<16>;
+
+    ld.param.u64 %rd0, [param_a];
+    ld.param.u64 %rd1, [param_b];
+    ld.param.u64 %rd2, [param_c];
+    ld.param.u64 %rd3, [param_n];
+
+    shr.u64 %rd4, %rd3, 12;
+    mov.u32 %r0, %ctaid.x;
+    cvt.u64.u32 %rd7, %r0;
+    setp.ge.u64 %p1, %rd7, %rd4;
+    @%p1 bra $L_M1_AFTER;
+
+    mov.u32 %r1, %tid.x;
+    mov.u32 %r2, %nctaid.x;
+    cvt.u64.u32 %rd9, %r2;
+    sub.u64 %rd10, %rd4, 1;
+    sub.u64 %rd10, %rd10, %rd7;
+    div.u64 %rd10, %rd10, %rd9;
+    cvt.u32.u64 %r4, %rd10;
+
+    and.b32 %r3, %r0, 1;
+    setp.ne.u32 %p0, %r3, 0;
+    selp.u64 %rd5, %rd1, %rd0, %p0;
+    selp.u64 %rd6, %rd0, %rd1, %p0;
+
+    cvt.u64.u32 %rd8, %r1;
+    shl.b64 %rd10, %rd7, 13;
+    shl.b64 %rd11, %rd8, 5;
+    add.u64 %rd10, %rd10, %rd11;
+    add.u64 %rd5, %rd5, %rd10;
+    add.u64 %rd6, %rd6, %rd10;
+    add.u64 %rd2, %rd2, %rd10;
+    shl.b64 %rd12, %rd9, 13;
+    createpolicy.fractional.L2::evict_first.b64 %rd15, 1.0;
+
+    ld.global.cs.L2::256B.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd5];
+    ld.global.cs.L2::256B.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd6];
+    add.u64 %rd5, %rd5, %rd12;
+    add.u64 %rd6, %rd6, %rd12;
+    setp.lt.u32 %p2, %r4, 2;
+    @%p2 bra $L_M1_EPI;
+
+$L_M1_LOOP:
+    ld.global.cs.L2::256B.v8.b32 {%wa0,%wa1,%wa2,%wa3,%wa4,%wa5,%wa6,%wa7}, [%rd5];
+    ld.global.cs.L2::256B.v8.b32 {%wb0,%wb1,%wb2,%wb3,%wb4,%wb5,%wb6,%wb7}, [%rd6];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd2], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, %rd15;
+    add.u64 %rd5, %rd5, %rd12;
+    add.u64 %rd6, %rd6, %rd12;
+    add.u64 %rd2, %rd2, %rd12;
+
+    ld.global.cs.L2::256B.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd5];
+    ld.global.cs.L2::256B.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd6];
+    add.rn.f16x2 %wa0, %wa0, %wb0;
+    add.rn.f16x2 %wa1, %wa1, %wb1;
+    add.rn.f16x2 %wa2, %wa2, %wb2;
+    add.rn.f16x2 %wa3, %wa3, %wb3;
+    add.rn.f16x2 %wa4, %wa4, %wb4;
+    add.rn.f16x2 %wa5, %wa5, %wb5;
+    add.rn.f16x2 %wa6, %wa6, %wb6;
+    add.rn.f16x2 %wa7, %wa7, %wb7;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd2], {%wa0,%wa1,%wa2,%wa3,%wa4,%wa5,%wa6,%wa7}, %rd15;
+    add.u64 %rd5, %rd5, %rd12;
+    add.u64 %rd6, %rd6, %rd12;
+    add.u64 %rd2, %rd2, %rd12;
+
+    sub.u32 %r4, %r4, 2;
+    setp.ge.u32 %p2, %r4, 2;
+    @%p2 bra $L_M1_LOOP;
+
+$L_M1_EPI:
+    setp.eq.u32 %p2, %r4, 0;
+    @%p2 bra $L_M1_LAST1;
+    ld.global.cs.L2::256B.v8.b32 {%wa0,%wa1,%wa2,%wa3,%wa4,%wa5,%wa6,%wa7}, [%rd5];
+    ld.global.cs.L2::256B.v8.b32 {%wb0,%wb1,%wb2,%wb3,%wb4,%wb5,%wb6,%wb7}, [%rd6];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd2], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, %rd15;
+    add.u64 %rd2, %rd2, %rd12;
+    add.rn.f16x2 %wa0, %wa0, %wb0;
+    add.rn.f16x2 %wa1, %wa1, %wb1;
+    add.rn.f16x2 %wa2, %wa2, %wb2;
+    add.rn.f16x2 %wa3, %wa3, %wb3;
+    add.rn.f16x2 %wa4, %wa4, %wb4;
+    add.rn.f16x2 %wa5, %wa5, %wb5;
+    add.rn.f16x2 %wa6, %wa6, %wb6;
+    add.rn.f16x2 %wa7, %wa7, %wb7;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd2], {%wa0,%wa1,%wa2,%wa3,%wa4,%wa5,%wa6,%wa7}, %rd15;
+    bra $L_M1_AFTER;
+
+$L_M1_LAST1:
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd2], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, %rd15;
+
+$L_M1_AFTER:
+    mov.u32 %r5, %ctaid.x;
+    setp.ne.u32 %p3, %r5, 0;
+    @%p3 bra $L_M1_DONE;
+    ld.param.u64 %rd0, [param_a];
+    ld.param.u64 %rd1, [param_b];
+    ld.param.u64 %rd2, [param_c];
+    ld.param.u64 %rd3, [param_n];
+    shr.u64 %rd4, %rd3, 4;
+    shr.u64 %rd5, %rd3, 12;
+    shl.b64 %rd5, %rd5, 8;
+    mov.u32 %r6, %tid.x;
+    cvt.u64.u32 %rd6, %r6;
+    add.u64 %rd7, %rd5, %rd6;
+$L_M1_V8:
+    setp.ge.u64 %p4, %rd7, %rd4;
+    @%p4 bra $L_M1_SC;
+    shl.b64 %rd8, %rd7, 5;
+    add.u64 %rd9, %rd0, %rd8;
+    add.u64 %rd10, %rd1, %rd8;
+    add.u64 %rd11, %rd2, %rd8;
+    ld.global.cs.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd9];
+    ld.global.cs.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd10];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.global.cs.v8.b32 [%rd11], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7};
+    add.u64 %rd7, %rd7, 256;
+    bra $L_M1_V8;
+$L_M1_SC:
+    shl.b64 %rd12, %rd4, 4;
+    add.u64 %rd13, %rd12, %rd6;
+    setp.ge.u64 %p4, %rd13, %rd3;
+    @%p4 bra $L_M1_DONE;
+    shl.b64 %rd14, %rd13, 1;
+    add.u64 %rd9, %rd0, %rd14;
+    add.u64 %rd10, %rd1, %rd14;
+    add.u64 %rd11, %rd2, %rd14;
+    ld.global.nc.b16 %h0, [%rd9];
+    ld.global.nc.b16 %h1, [%rd10];
+    add.rn.f16 %h2, %h0, %h1;
+    st.global.b16 [%rd11], %h2;
+$L_M1_DONE:
+    ret;
+}
+
+.visible .entry omega_vectoradd_m2_sm100a(
+    .param .u64 param_a,
+    .param .u64 param_b,
+    .param .u64 param_c,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .reg .pred %p<5>;
+    .reg .b16  %h<4>;
+    .reg .b32  %va<32>, %vb<32>;
+    .reg .u32  %r<7>;
+    .reg .u64  %rd<16>;
+
+    ld.param.u64 %rd0, [param_a];
+    ld.param.u64 %rd1, [param_b];
+    ld.param.u64 %rd2, [param_c];
+    ld.param.u64 %rd3, [param_n];
+
+    shr.u64 %rd4, %rd3, 14;
+    mov.u32 %r0, %ctaid.x;
+    cvt.u64.u32 %rd7, %r0;
+    setp.ge.u64 %p1, %rd7, %rd4;
+    @%p1 bra $L_M2_AFTER;
+
+    mov.u32 %r1, %tid.x;
+    and.b32 %r3, %r0, 1;
+    setp.ne.u32 %p0, %r3, 0;
+    selp.u64 %rd5, %rd1, %rd0, %p0;
+    selp.u64 %rd6, %rd0, %rd1, %p0;
+
+    shl.b64 %rd10, %rd7, 15;
+    cvt.u64.u32 %rd8, %r1;
+    shl.b64 %rd8, %rd8, 5;
+    add.u64 %rd10, %rd10, %rd8;
+    add.u64 %rd5, %rd5, %rd10;
+    add.u64 %rd6, %rd6, %rd10;
+    add.u64 %rd2, %rd2, %rd10;
+    createpolicy.fractional.L2::evict_first.b64 %rd15, 1.0;
+
+    ld.global.cs.L2::256B.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd5];
+    ld.global.cs.L2::256B.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd6];
+    ld.global.cs.L2::256B.v8.b32 {%va8,%va9,%va10,%va11,%va12,%va13,%va14,%va15}, [%rd5+8192];
+    ld.global.cs.L2::256B.v8.b32 {%vb8,%vb9,%vb10,%vb11,%vb12,%vb13,%vb14,%vb15}, [%rd6+8192];
+    ld.global.cs.L2::256B.v8.b32 {%va16,%va17,%va18,%va19,%va20,%va21,%va22,%va23}, [%rd5+16384];
+    ld.global.cs.L2::256B.v8.b32 {%vb16,%vb17,%vb18,%vb19,%vb20,%vb21,%vb22,%vb23}, [%rd6+16384];
+    ld.global.cs.L2::256B.v8.b32 {%va24,%va25,%va26,%va27,%va28,%va29,%va30,%va31}, [%rd5+24576];
+    ld.global.cs.L2::256B.v8.b32 {%vb24,%vb25,%vb26,%vb27,%vb28,%vb29,%vb30,%vb31}, [%rd6+24576];
+
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd2], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, %rd15;
+
+    add.rn.f16x2 %va8, %va8, %vb8;
+    add.rn.f16x2 %va9, %va9, %vb9;
+    add.rn.f16x2 %va10, %va10, %vb10;
+    add.rn.f16x2 %va11, %va11, %vb11;
+    add.rn.f16x2 %va12, %va12, %vb12;
+    add.rn.f16x2 %va13, %va13, %vb13;
+    add.rn.f16x2 %va14, %va14, %vb14;
+    add.rn.f16x2 %va15, %va15, %vb15;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd2+8192], {%va8,%va9,%va10,%va11,%va12,%va13,%va14,%va15}, %rd15;
+
+    add.rn.f16x2 %va16, %va16, %vb16;
+    add.rn.f16x2 %va17, %va17, %vb17;
+    add.rn.f16x2 %va18, %va18, %vb18;
+    add.rn.f16x2 %va19, %va19, %vb19;
+    add.rn.f16x2 %va20, %va20, %vb20;
+    add.rn.f16x2 %va21, %va21, %vb21;
+    add.rn.f16x2 %va22, %va22, %vb22;
+    add.rn.f16x2 %va23, %va23, %vb23;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd2+16384], {%va16,%va17,%va18,%va19,%va20,%va21,%va22,%va23}, %rd15;
+
+    add.rn.f16x2 %va24, %va24, %vb24;
+    add.rn.f16x2 %va25, %va25, %vb25;
+    add.rn.f16x2 %va26, %va26, %vb26;
+    add.rn.f16x2 %va27, %va27, %vb27;
+    add.rn.f16x2 %va28, %va28, %vb28;
+    add.rn.f16x2 %va29, %va29, %vb29;
+    add.rn.f16x2 %va30, %va30, %vb30;
+    add.rn.f16x2 %va31, %va31, %vb31;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd2+24576], {%va24,%va25,%va26,%va27,%va28,%va29,%va30,%va31}, %rd15;
+
+$L_M2_AFTER:
+    mov.u32 %r5, %ctaid.x;
+    setp.ne.u32 %p3, %r5, 0;
+    @%p3 bra $L_M2_DONE;
+    ld.param.u64 %rd0, [param_a];
+    ld.param.u64 %rd1, [param_b];
+    ld.param.u64 %rd2, [param_c];
+    ld.param.u64 %rd3, [param_n];
+    shr.u64 %rd4, %rd3, 4;
+    shr.u64 %rd5, %rd3, 14;
+    shl.b64 %rd5, %rd5, 10;
+    mov.u32 %r6, %tid.x;
+    cvt.u64.u32 %rd6, %r6;
+    add.u64 %rd7, %rd5, %rd6;
+$L_M2_V8:
+    setp.ge.u64 %p4, %rd7, %rd4;
+    @%p4 bra $L_M2_SC;
+    shl.b64 %rd8, %rd7, 5;
+    add.u64 %rd9, %rd0, %rd8;
+    add.u64 %rd10, %rd1, %rd8;
+    add.u64 %rd11, %rd2, %rd8;
+    ld.global.cs.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd9];
+    ld.global.cs.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd10];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.global.cs.v8.b32 [%rd11], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7};
+    add.u64 %rd7, %rd7, 256;
+    bra $L_M2_V8;
+$L_M2_SC:
+    shl.b64 %rd12, %rd4, 4;
+    add.u64 %rd13, %rd12, %rd6;
+    setp.ge.u64 %p4, %rd13, %rd3;
+    @%p4 bra $L_M2_DONE;
+    shl.b64 %rd14, %rd13, 1;
+    add.u64 %rd9, %rd0, %rd14;
+    add.u64 %rd10, %rd1, %rd14;
+    add.u64 %rd11, %rd2, %rd14;
+    ld.global.nc.b16 %h0, [%rd9];
+    ld.global.nc.b16 %h1, [%rd10];
+    add.rn.f16 %h2, %h0, %h1;
+    st.global.b16 [%rd11], %h2;
+$L_M2_DONE:
+    ret;
+}
+
+.extern .shared .align 128 .b8 smem_m3[];
+
+.visible .entry omega_vectoradd_m3_sm100a(
+    .param .u64 param_a,
+    .param .u64 param_b,
+    .param .u64 param_c,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar_m3[2];
+    .reg .pred %p<6>;
+    .reg .b16  %h<4>;
+    .reg .b32  %va<8>, %vb<8>;
+    .reg .u32  %r<7>;
+    .reg .u64  %rd<20>;
+
+    ld.param.u64 %rd0, [param_a];
+    ld.param.u64 %rd1, [param_b];
+    ld.param.u64 %rd2, [param_c];
+    ld.param.u64 %rd3, [param_n];
+
+    shr.u64 %rd4, %rd3, 15;
+    mov.u32 %r0, %ctaid.x;
+    cvt.u64.u32 %rd7, %r0;
+    setp.ge.u64 %p1, %rd7, %rd4;
+    @%p1 bra $L_M3_AFTER;
+
+    mov.u32 %r1, %tid.x;
+    and.b32 %r3, %r0, 1;
+    setp.ne.u32 %p0, %r3, 0;
+    selp.u64 %rd5, %rd1, %rd0, %p0;
+    selp.u64 %rd6, %rd0, %rd1, %p0;
+
+    shl.b64 %rd10, %rd7, 16;
+    add.u64 %rd5, %rd5, %rd10;
+    add.u64 %rd6, %rd6, %rd10;
+    add.u64 %rd2, %rd2, %rd10;
+
+    mov.u64 %rd14, smem_m3;
+    add.u64 %rd16, %rd14, 16384;
+    add.u64 %rd17, %rd14, 32768;
+    add.u64 %rd18, %rd14, 49152;
+    cvt.u64.u32 %rd8, %r1;
+    shl.b64 %rd8, %rd8, 4;
+    add.u64 %rd9,  %rd14, %rd8;
+    add.u64 %rd11, %rd16, %rd8;
+    add.u64 %rd12, %rd17, %rd8;
+    add.u64 %rd13, %rd18, %rd8;
+
+    createpolicy.fractional.L2::evict_first.b64 %rd15, 1.0;
+    setp.eq.u32 %p2, %r1, 0;
+    @%p2 mbarrier.init.shared::cta.b64 [mbar_m3], 1;
+    @%p2 mbarrier.init.shared::cta.b64 [mbar_m3+8], 1;
+    @%p2 fence.proxy.async.shared::cta;
+    bar.sync 0;
+
+    @%p2 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar_m3], 32768;
+    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd14], [%rd5], 16384, [mbar_m3], %rd15;
+    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd16], [%rd6], 16384, [mbar_m3], %rd15;
+
+$L_M3_W0:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p3, [mbar_m3], 0;
+    @!%p3 bra $L_M3_W0;
+    @%p2 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar_m3+8], 32768;
+    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd17], [%rd5+16384], 16384, [mbar_m3+8], %rd15;
+    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd18], [%rd6+16384], 16384, [mbar_m3+8], %rd15;
+    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd9];
+    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd11];
+    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd9+4096];
+    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd11+4096];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.shared.v4.b32 [%rd9], {%va0,%va1,%va2,%va3};
+    st.shared.v4.b32 [%rd9+4096], {%va4,%va5,%va6,%va7};
+    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd9+8192];
+    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd11+8192];
+    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd9+12288];
+    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd11+12288];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.shared.v4.b32 [%rd9+8192], {%va0,%va1,%va2,%va3};
+    st.shared.v4.b32 [%rd9+12288], {%va4,%va5,%va6,%va7};
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p2 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd2], [%rd14], 16384, %rd15;
+    @%p2 cp.async.bulk.commit_group;
+
+$L_M3_W1:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p3, [mbar_m3+8], 0;
+    @!%p3 bra $L_M3_W1;
+    @%p2 cp.async.bulk.wait_group.read 0;
+    @%p2 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar_m3], 32768;
+    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd14], [%rd5+32768], 16384, [mbar_m3], %rd15;
+    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd16], [%rd6+32768], 16384, [mbar_m3], %rd15;
+    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd12];
+    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd13];
+    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd12+4096];
+    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd13+4096];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.shared.v4.b32 [%rd12], {%va0,%va1,%va2,%va3};
+    st.shared.v4.b32 [%rd12+4096], {%va4,%va5,%va6,%va7};
+    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd12+8192];
+    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd13+8192];
+    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd12+12288];
+    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd13+12288];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.shared.v4.b32 [%rd12+8192], {%va0,%va1,%va2,%va3};
+    st.shared.v4.b32 [%rd12+12288], {%va4,%va5,%va6,%va7};
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p2 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd2+16384], [%rd17], 16384, %rd15;
+    @%p2 cp.async.bulk.commit_group;
+
+$L_M3_W2:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p3, [mbar_m3], 1;
+    @!%p3 bra $L_M3_W2;
+    @%p2 cp.async.bulk.wait_group.read 0;
+    @%p2 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar_m3+8], 32768;
+    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd17], [%rd5+49152], 16384, [mbar_m3+8], %rd15;
+    @%p2 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [%rd18], [%rd6+49152], 16384, [mbar_m3+8], %rd15;
+    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd9];
+    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd11];
+    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd9+4096];
+    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd11+4096];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.shared.v4.b32 [%rd9], {%va0,%va1,%va2,%va3};
+    st.shared.v4.b32 [%rd9+4096], {%va4,%va5,%va6,%va7};
+    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd9+8192];
+    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd11+8192];
+    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd9+12288];
+    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd11+12288];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.shared.v4.b32 [%rd9+8192], {%va0,%va1,%va2,%va3};
+    st.shared.v4.b32 [%rd9+12288], {%va4,%va5,%va6,%va7};
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p2 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd2+32768], [%rd14], 16384, %rd15;
+    @%p2 cp.async.bulk.commit_group;
+
+$L_M3_W3:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p3, [mbar_m3+8], 1;
+    @!%p3 bra $L_M3_W3;
+    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd12];
+    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd13];
+    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd12+4096];
+    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd13+4096];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.shared.v4.b32 [%rd12], {%va0,%va1,%va2,%va3};
+    st.shared.v4.b32 [%rd12+4096], {%va4,%va5,%va6,%va7};
+    ld.shared.v4.b32 {%va0,%va1,%va2,%va3}, [%rd12+8192];
+    ld.shared.v4.b32 {%vb0,%vb1,%vb2,%vb3}, [%rd13+8192];
+    ld.shared.v4.b32 {%va4,%va5,%va6,%va7}, [%rd12+12288];
+    ld.shared.v4.b32 {%vb4,%vb5,%vb6,%vb7}, [%rd13+12288];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.shared.v4.b32 [%rd12+8192], {%va0,%va1,%va2,%va3};
+    st.shared.v4.b32 [%rd12+12288], {%va4,%va5,%va6,%va7};
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p2 cp.async.bulk.global.shared::cta.bulk_group.L2::cache_hint [%rd2+49152], [%rd17], 16384, %rd15;
+    @%p2 cp.async.bulk.commit_group;
+    @%p2 cp.async.bulk.wait_group.read 0;
+
+$L_M3_AFTER:
+    mov.u32 %r5, %ctaid.x;
+    setp.ne.u32 %p3, %r5, 0;
+    @%p3 bra $L_M3_DONE;
+    ld.param.u64 %rd0, [param_a];
+    ld.param.u64 %rd1, [param_b];
+    ld.param.u64 %rd2, [param_c];
+    ld.param.u64 %rd3, [param_n];
+    shr.u64 %rd4, %rd3, 4;
+    shr.u64 %rd5, %rd3, 15;
+    shl.b64 %rd5, %rd5, 11;
+    mov.u32 %r6, %tid.x;
+    cvt.u64.u32 %rd6, %r6;
+    add.u64 %rd7, %rd5, %rd6;
+$L_M3_V8:
+    setp.ge.u64 %p4, %rd7, %rd4;
+    @%p4 bra $L_M3_SC;
+    shl.b64 %rd8, %rd7, 5;
+    add.u64 %rd9, %rd0, %rd8;
+    add.u64 %rd10, %rd1, %rd8;
+    add.u64 %rd11, %rd2, %rd8;
+    ld.global.cs.v8.b32 {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7}, [%rd9];
+    ld.global.cs.v8.b32 {%vb0,%vb1,%vb2,%vb3,%vb4,%vb5,%vb6,%vb7}, [%rd10];
+    add.rn.f16x2 %va0, %va0, %vb0;
+    add.rn.f16x2 %va1, %va1, %vb1;
+    add.rn.f16x2 %va2, %va2, %vb2;
+    add.rn.f16x2 %va3, %va3, %vb3;
+    add.rn.f16x2 %va4, %va4, %vb4;
+    add.rn.f16x2 %va5, %va5, %vb5;
+    add.rn.f16x2 %va6, %va6, %vb6;
+    add.rn.f16x2 %va7, %va7, %vb7;
+    st.global.cs.v8.b32 [%rd11], {%va0,%va1,%va2,%va3,%va4,%va5,%va6,%va7};
+    add.u64 %rd7, %rd7, 256;
+    bra $L_M3_V8;
+$L_M3_SC:
+    shl.b64 %rd12, %rd4, 4;
+    add.u64 %rd13, %rd12, %rd6;
+    setp.ge.u64 %p4, %rd13, %rd3;
+    @%p4 bra $L_M3_DONE;
+    shl.b64 %rd14, %rd13, 1;
+    add.u64 %rd9, %rd0, %rd14;
+    add.u64 %rd10, %rd1, %rd14;
+    add.u64 %rd11, %rd2, %rd14;
+    ld.global.nc.b16 %h0, [%rd9];
+    ld.global.nc.b16 %h1, [%rd10];
+    add.rn.f16 %h2, %h0, %h1;
+    st.global.b16 [%rd11], %h2;
+$L_M3_DONE:
     ret;
 }
 
@@ -520,11 +1107,12 @@ _CU_MOD_LOAD = None
 _CU_MOD_GETFN = None
 _CU_LAUNCH = None
 _CU_OCC = None
+_CU_SET_ATTR = None
 _STATE = {}
 
 
 def _load_libcuda():
-    global _LIBCUDA, _CU_MOD_LOAD, _CU_MOD_GETFN, _CU_LAUNCH, _CU_OCC
+    global _LIBCUDA, _CU_MOD_LOAD, _CU_MOD_GETFN, _CU_LAUNCH, _CU_OCC, _CU_SET_ATTR
     if _LIBCUDA is not None:
         return
     for soname in ("libcuda.so.1", "libcuda.so"):
@@ -579,11 +1167,20 @@ def _load_libcuda():
     ]
     occ.restype = ctypes.c_int
 
+    set_attr = lib.cuFuncSetAttribute
+    set_attr.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+    ]
+    set_attr.restype = ctypes.c_int
+
     _LIBCUDA = lib
     _CU_MOD_LOAD = mod_load
     _CU_MOD_GETFN = mod_getfn
     _CU_LAUNCH = launch
     _CU_OCC = occ
+    _CU_SET_ATTR = set_attr
 
 
 def _init_device(dev_idx: int):
@@ -600,23 +1197,59 @@ def _init_device(dev_idx: int):
         if rc != 0:
             raise RuntimeError(f"cuModuleLoadDataEx(sm_80) failed: {rc}")
 
+    mode = int(os.environ.get("OMEGA_VADD_MODE", "4"))
+    sm_count = int(torch.cuda.get_device_properties(dev_idx).multi_processor_count)
+    smem_bytes = 0
+    if use_sm100a:
+        if mode == 1:
+            vec_name = b"omega_vectoradd_m1_sm100a"
+            tile_shift = 12
+            grid_cap = sm_count * 6
+        elif mode == 2:
+            vec_name = b"omega_vectoradd_m2_sm100a"
+            tile_shift = 14
+            grid_cap = 0
+        elif mode == 3:
+            vec_name = b"omega_vectoradd_m3_sm100a"
+            tile_shift = 15
+            grid_cap = 0
+            smem_bytes = 65536
+        elif mode == 4:
+            vec_name = b"omega_vectoradd_tma1_sm100a"
+            tile_shift = 12
+            grid_cap = 0
+        else:
+            vec_name = b"omega_vectoradd_f16_sm100a"
+            tile_shift = 12
+            grid_cap = 0
+        sca_name = b"omega_vectoradd_f16_scalar_sm100a"
+        align_mask = 31
+    else:
+        vec_name = b"omega_vectoradd_f16_sm80"
+        sca_name = b"omega_vectoradd_f16_scalar_sm80"
+        tile_shift = 13
+        grid_cap = sm_count * 16
+        align_mask = 15
+
     fn_vec = ctypes.c_void_p()
     fn_sca = ctypes.c_void_p()
-    vec_name = b"omega_vectoradd_f16_sm100a" if use_sm100a else b"omega_vectoradd_f16_sm80"
-    sca_name = b"omega_vectoradd_f16_scalar_sm100a" if use_sm100a else b"omega_vectoradd_f16_scalar_sm80"
     rc = _CU_MOD_GETFN(ctypes.byref(fn_vec), mod, vec_name)
     if rc != 0:
         raise RuntimeError(f"cuModuleGetFunction({vec_name!r}) failed: {rc}")
     rc = _CU_MOD_GETFN(ctypes.byref(fn_sca), mod, sca_name)
     if rc != 0:
         raise RuntimeError(f"cuModuleGetFunction({sca_name!r}) failed: {rc}")
+    if smem_bytes > 49152:
+        rc = _CU_SET_ATTR(fn_vec, 8, smem_bytes)
+        if rc != 0:
+            raise RuntimeError(f"cuFuncSetAttribute(MAX_DYNAMIC_SHARED) failed: {rc}")
 
-    sm_count = torch.cuda.get_device_properties(dev_idx).multi_processor_count
-    bps = ctypes.c_int(4)
-    if _CU_OCC(ctypes.byref(bps), fn_vec, 256, 0) != 0 or bps.value < 1:
+    if not use_sm100a:
         bps = ctypes.c_int(4)
-    max_grid = int(sm_count) * int(bps.value) * (1 if use_sm100a else 4)
-    align_mask = 31 if use_sm100a else 15
+        if _CU_OCC(ctypes.byref(bps), fn_vec, 256, 0) != 0 or bps.value < 1:
+            bps = ctypes.c_int(4)
+        grid_cap = sm_count * int(bps.value) * 4
+    sca_cap = sm_count * 16
 
     arg_a = ctypes.c_uint64(0)
     arg_b = ctypes.c_uint64(0)
@@ -628,7 +1261,7 @@ def _init_device(dev_idx: int):
         ctypes.addressof(arg_c),
         ctypes.addressof(arg_n),
     )
-    st = (mod, fn_vec, fn_sca, max_grid, align_mask, arg_a, arg_b, arg_c, arg_n, args_arr)
+    st = (mod, fn_vec, fn_sca, tile_shift, grid_cap, sca_cap, align_mask, smem_bytes, arg_a, arg_b, arg_c, arg_n, args_arr)
     _STATE[dev_idx] = st
     return st
 
@@ -656,7 +1289,7 @@ def custom_kernel(data: input_t) -> output_t:
         st = _STATE.get(dev_idx)
         if st is None:
             st = _init_device(dev_idx)
-    _, fn_vec, fn_sca, max_grid, align_mask, arg_a, arg_b, arg_c, arg_n, args_arr = st
+    _, fn_vec, fn_sca, tile_shift, grid_cap, sca_cap, align_mask, smem_bytes, arg_a, arg_b, arg_c, arg_n, args_arr = st
     pa = A.data_ptr()
     pb = B.data_ptr()
     pc = C.data_ptr()
@@ -665,16 +1298,17 @@ def custom_kernel(data: input_t) -> output_t:
     arg_c.value = pc
     arg_n.value = n
     if ((pa | pb | pc) & align_mask) == 0:
-        if align_mask == 31:
-            ft = n >> 12
-            rc = _CU_LAUNCH(fn_vec, ft if ft else 1, 1, 1, 256, 1, 1, 0, None, args_arr, None)
+        ft = n >> tile_shift
+        if ft == 0:
+            gx = 1
+        elif grid_cap and ft > grid_cap:
+            gx = grid_cap
         else:
-            ft = n >> 13
-            gx = 1 if ft == 0 else (max_grid if ft > max_grid else ft)
-            rc = _CU_LAUNCH(fn_vec, gx, 1, 1, 256, 1, 1, 0, None, args_arr, None)
+            gx = ft
+        rc = _CU_LAUNCH(fn_vec, gx, 1, 1, 256, 1, 1, smem_bytes, None, args_arr, None)
     else:
         blocks = (n + 255) >> 8
-        gx = max_grid if blocks > max_grid else blocks
+        gx = sca_cap if blocks > sca_cap else blocks
         rc = _CU_LAUNCH(fn_sca, gx, 1, 1, 256, 1, 1, 0, None, args_arr, None)
     if rc != 0:
         raise RuntimeError(f"cuLaunchKernel failed: {rc}")
