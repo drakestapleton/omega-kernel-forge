@@ -1,9 +1,3 @@
-# Lean 4 Formal Invariant Verification Receipt (Wave-18 Cross-Domain Superoptimizer)
-# Command: lean -DwarningAsError=true proofs/OmegaKernelForgeInvariants.lean
-# Lean version: Lean (version 4.32.2, arm64-apple-darwin24.6.0, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)
-# Timestamp UTC: 2026-12-11T15:32:17Z
-# Summary: DECLS=129 (93 main + 36 negative controls) | SORRY_HITS=0 | NATIVE_DECIDE_HITS=0 | WARNINGS=0
-
 'OmegaKernelForgeInvariants.sort_encode_decode_left' depends on axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.sort_encode_decode_right' depends on axioms: [propext, Classical.choice, Quot.sound]
 'OmegaKernelForgeInvariants.sort_encode_preserves_order' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -165,3 +159,11 @@
  Quot.sound]
 'OmegaKernelForgeInvariants.goldilocks_neg_control_wrong_eps_breaks_mod' does not depend on any axioms
 'OmegaKernelForgeInvariants.q4_swar_neg_control_dropped_lane15_error' does not depend on any axioms
+'OmegaKernelForgeInvariants.hist_w19_magic_div148_exact' depends on axioms: [propext, Quot.sound]
+'OmegaKernelForgeInvariants.hist_w19_m100_c107_3round_exact' does not depend on any axioms
+'OmegaKernelForgeInvariants.gray_w19_bfly_stg256_bijection' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OmegaKernelForgeInvariants.gray_w19_m83_4x48k_tma_and_tail112_exact' does not depend on any axioms
+'OmegaKernelForgeInvariants.vsum_w19_tile_partitions_and_s8p_exact' does not depend on any axioms
+'OmegaKernelForgeInvariants.hist_w19_neg_control_magic_div148_overflow_fails' does not depend on any axioms
+'OmegaKernelForgeInvariants.gray_w19_neg_control_bfly_wrong_shift_collides' does not depend on any axioms
+'OmegaKernelForgeInvariants.vsum_w19_neg_control_unpadded_s32_shares_line' does not depend on any axioms

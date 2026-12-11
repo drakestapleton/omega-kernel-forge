@@ -6928,6 +6928,2148 @@ M79_DONE:
     ret;
 }
 
+.visible .entry omega_grayscale_sm100a_m80(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[2];
+    .reg .pred %p<7>;
+    .reg .u32  %u<10>;
+    .reg .u64  %rd<12>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 13;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M80_TAIL;
+
+    // Wave-19: m76 fixed! Band1(76M=2432 CTAs)=EL + X=NORMAL (zero Band1 TMA throttle!), Band2(48M=1536 CTAs)=EN + X=EF (only 144M X_EF!)
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 1536;
+    setp.le.u64 %p5, %rd7, 3968;
+    setp.gt.and.u64 %p5, %rd7, 1536, %p5;
+
+    mul.lo.u64 %rd5, %rd4, 98304;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    shl.b64 %rd6, %rd4, 15;
+    shl.b32 %u5, %u0, 4;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p4 bra M80_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    bra M80_LD_DONE;
+M80_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+M80_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    add.u32 %u4, %u2, 49152;
+
+M80_W0:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar], 0, 10000000;
+    @!%p2 bra M80_W0;
+    @%p5 bra M80_T0_EL;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15};
+M80_W1N:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar+8], 0, 10000000;
+    @!%p2 bra M80_W1N;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+16384], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+20480], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+24576], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+28672], {%f12,%f13,%f14,%f15};
+    ret;
+
+M80_T0_EL:
+    createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15}, %rd10;
+M80_W1E:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar+8], 0, 10000000;
+    @!%p2 bra M80_W1E;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+16384], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+20480], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+24576], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+28672], {%f12,%f13,%f14,%f15}, %rd10;
+    ret;
+
+M80_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M80_DONE;
+    shl.b64 %rd5, %rd3, 13;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M80_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M80_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M80_TLOOP;
+
+M80_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m81(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[2];
+    .reg .pred %p<8>;
+    .reg .u32  %u<10>;
+    .reg .u64  %rd<12>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 13;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M81_TAIL;
+
+    // Wave-19: m80 + Y_body=EF (st.global.cs) + Band1(76M)=EL + Band2(48M)=EN + X_Band2=EF (X_body & X_Band1 NORMAL!)
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 1536;
+    setp.le.u64 %p6, %rd7, 3968;
+    setp.gt.and.u64 %p5, %rd7, 1536, %p6;
+
+    mul.lo.u64 %rd5, %rd4, 98304;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    shl.b64 %rd6, %rd4, 15;
+    shl.b32 %u5, %u0, 4;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p4 bra M81_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    bra M81_LD_DONE;
+M81_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+M81_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    add.u32 %u4, %u2, 49152;
+
+M81_W0:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar], 0, 10000000;
+    @!%p2 bra M81_W0;
+    @%p5 bra M81_T0_EL;
+    @%p4 bra M81_T0_EN;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.cs.v4.f32 [%rd6], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.cs.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.cs.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.cs.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15};
+M81_W1B:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar+8], 0, 10000000;
+    @!%p2 bra M81_W1B;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.cs.v4.f32 [%rd6+16384], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.cs.v4.f32 [%rd6+20480], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.cs.v4.f32 [%rd6+24576], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.cs.v4.f32 [%rd6+28672], {%f12,%f13,%f14,%f15};
+    ret;
+
+M81_T0_EN:
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15};
+M81_W1N:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar+8], 0, 10000000;
+    @!%p2 bra M81_W1N;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+16384], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+20480], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+24576], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.v4.f32 [%rd6+28672], {%f12,%f13,%f14,%f15};
+    ret;
+
+M81_T0_EL:
+    createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15}, %rd10;
+M81_W1E:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar+8], 0, 10000000;
+    @!%p2 bra M81_W1E;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+16384], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+20480], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+24576], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+28672], {%f12,%f13,%f14,%f15}, %rd10;
+    ret;
+
+M81_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M81_DONE;
+    shl.b64 %rd5, %rd3, 13;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M81_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M81_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M81_TLOOP;
+
+M81_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m82(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .reg .pred %p<11>;
+    .reg .b32  %r<36>;
+    .reg .u32  %u<14>;
+    .reg .u64  %rd<22>;
+    .reg .b64  %rd_ef, %rd_el;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u32 %u2, %u0, 5;
+    and.b32 %u3, %u0, 31;
+
+    shr.u64 %rd3, %rd2, 8;
+    cvt.u64.u32 %rd4, %u1;
+    shl.b64 %rd4, %rd4, 3;
+    cvt.u64.u32 %rd5, %u2;
+    add.u64 %rd4, %rd4, %rd5;
+
+    mov.f32 %f12, 0f3E99096C;
+    mov.f32 %f13, 0f3F1645A2;
+    mov.f32 %f14, 0f3DE978D5;
+
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M82_TAIL;
+
+    // Wave-19: Zero-SMEM Zero-TMA 100%-occ 3x LDG.256 NORMAL L2::256B + 14x shfl + STG.256 + Two-Band (76M EL + 48M EN) + X_Band2=EF!
+    sub.u64 %rd19, %rd3, %rd4;
+    setp.le.u64 %p8, %rd19, 49152;
+    setp.le.u64 %p9, %rd19, 126976;
+    setp.gt.and.u64 %p9, %rd19, 49152, %p9;
+
+    add.u32 %u5, %u3, 1;
+    and.b32 %u5, %u5, 31;
+    setp.eq.u32 %p1, %u3, 0;
+
+    mul.lo.u32 %u6, %u3, 43;
+    shr.u32 %u6, %u6, 7;
+    mul.lo.u32 %u7, %u6, 3;
+    sub.u32 %u7, %u3, %u7;
+    setp.eq.u32 %p2, %u7, 0;
+    setp.eq.u32 %p3, %u7, 1;
+
+    mul.lo.u32 %u8, %u3, 3;
+    and.b32 %u9, %u8, 31;
+    add.u32 %u10, %u8, 1;
+    and.b32 %u10, %u10, 31;
+    add.u32 %u11, %u8, 2;
+    and.b32 %u11, %u11, 31;
+
+    shl.b32 %u4, %u3, 5;
+    cvt.u64.u32 %rd7, %u4;
+    mul.lo.u64 %rd6, %rd4, 3072;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd0, %rd6;
+    shl.b64 %rd8, %rd4, 10;
+    add.u64 %rd8, %rd8, %rd7;
+    add.u64 %rd8, %rd1, %rd8;
+
+    @%p8 bra M82_LD_TAIL;
+    ld.global.L2::256B.v8.b32 {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, [%rd6];
+    ld.global.L2::256B.v8.b32 {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, [%rd6+1024];
+    ld.global.L2::256B.v8.b32 {%r16,%r17,%r18,%r19,%r20,%r21,%r22,%r23}, [%rd6+2048];
+    bra M82_LD_DONE;
+M82_LD_TAIL:
+    createpolicy.fractional.L2::evict_first.b64 %rd_ef, 1.0;
+    ld.global.L1::no_allocate.L2::cache_hint.v8.b32 {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, [%rd6], %rd_ef;
+    ld.global.L1::no_allocate.L2::cache_hint.v8.b32 {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, [%rd6+1024], %rd_ef;
+    ld.global.L1::no_allocate.L2::cache_hint.v8.b32 {%r16,%r17,%r18,%r19,%r20,%r21,%r22,%r23}, [%rd6+2048], %rd_ef;
+M82_LD_DONE:
+
+    selp.b32 %r30, %r8,  %r0, %p1;
+    selp.b32 %r31, %r9,  %r1, %p1;
+    shfl.sync.idx.b32 %r24, %r30, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r25, %r31, %u5, 31, 0xffffffff;
+    selp.b32 %r30, %r16, %r8, %p1;
+    selp.b32 %r31, %r17, %r9, %p1;
+    shfl.sync.idx.b32 %r26, %r30, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r27, %r31, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r28, %r16, %u5, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r29, %r17, %u5, 31, 0xffffffff;
+
+    // Slot 0: P0[0,1,2] (m0->A, m1->B, m2->C)
+    selp.b32 %r30, %r8,  %r16, %p3; selp.b32 %r30, %r0, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r9,  %r17, %p3; selp.b32 %r31, %r1, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r10, %r18, %p3; selp.b32 %r32, %r2, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f4, %f2, %f14; fma.rn.f32 %f4, %f1, %f13, %f4; fma.rn.f32 %f4, %f0, %f12, %f4;
+
+    // Slot 1: P0[3,4,5]
+    selp.b32 %r30, %r11, %r19, %p3; selp.b32 %r30, %r3, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r12, %r20, %p3; selp.b32 %r31, %r4, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r13, %r21, %p3; selp.b32 %r32, %r5, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f5, %f2, %f14; fma.rn.f32 %f5, %f1, %f13, %f5; fma.rn.f32 %f5, %f0, %f12, %f5;
+
+    // Slot 2: P0[6,7,8]
+    selp.b32 %r30, %r14, %r22, %p3; selp.b32 %r30, %r6,  %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r15, %r23, %p3; selp.b32 %r31, %r7,  %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r26, %r28, %p3; selp.b32 %r32, %r24, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f6, %f2, %f14; fma.rn.f32 %f6, %f1, %f13, %f6; fma.rn.f32 %f6, %f0, %f12, %f6;
+
+    // Slot 3: P1[1,2,3] (m0->C, m1->A, m2->B)
+    selp.b32 %r30, %r1, %r9,  %p3; selp.b32 %r30, %r17, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r2, %r10, %p3; selp.b32 %r31, %r18, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r3, %r11, %p3; selp.b32 %r32, %r19, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f7, %f2, %f14; fma.rn.f32 %f7, %f1, %f13, %f7; fma.rn.f32 %f7, %f0, %f12, %f7;
+
+    // Slot 4: P1[4,5,6]
+    selp.b32 %r30, %r4, %r12, %p3; selp.b32 %r30, %r20, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r5, %r13, %p3; selp.b32 %r31, %r21, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r6, %r14, %p3; selp.b32 %r32, %r22, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f8, %f2, %f14; fma.rn.f32 %f8, %f1, %f13, %f8; fma.rn.f32 %f8, %f0, %f12, %f8;
+
+    // Slot 5: P1[7,8,9]
+    selp.b32 %r30, %r7,  %r15, %p3; selp.b32 %r30, %r23, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r24, %r26, %p3; selp.b32 %r31, %r28, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r25, %r27, %p3; selp.b32 %r32, %r29, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f9, %f2, %f14; fma.rn.f32 %f9, %f1, %f13, %f9; fma.rn.f32 %f9, %f0, %f12, %f9;
+
+    // Slot 6: P2[2,3,4] (m0->B, m1->C, m2->A)
+    selp.b32 %r30, %r18, %r2, %p3; selp.b32 %r30, %r10, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r19, %r3, %p3; selp.b32 %r31, %r11, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r20, %r4, %p3; selp.b32 %r32, %r12, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f10, %f2, %f14; fma.rn.f32 %f10, %f1, %f13, %f10; fma.rn.f32 %f10, %f0, %f12, %f10;
+
+    // Slot 7: P2[5,6,7]
+    selp.b32 %r30, %r21, %r5, %p3; selp.b32 %r30, %r13, %r30, %p2; mov.b32 %f0, %r30;
+    selp.b32 %r31, %r22, %r6, %p3; selp.b32 %r31, %r14, %r31, %p2; mov.b32 %f1, %r31;
+    selp.b32 %r32, %r23, %r7, %p3; selp.b32 %r32, %r15, %r32, %p2; mov.b32 %f2, %r32;
+    mul.f32 %f11, %f2, %f14; fma.rn.f32 %f11, %f1, %f13, %f11; fma.rn.f32 %f11, %f0, %f12, %f11;
+
+    mov.b32 %r8,  %f4;  mov.b32 %r9,  %f5;  mov.b32 %r10, %f6;
+    mov.b32 %r11, %f7;  mov.b32 %r12, %f8;  mov.b32 %r13, %f9;
+    mov.b32 %r14, %f10; mov.b32 %r15, %f11;
+
+    shfl.sync.idx.b32 %r0, %r8,  %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r1, %r9,  %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r2, %r10, %u9,  31, 0xffffffff;
+    shfl.sync.idx.b32 %r3, %r11, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r4, %r12, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r5, %r13, %u10, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r6, %r14, %u11, 31, 0xffffffff;
+    shfl.sync.idx.b32 %r7, %r15, %u11, 31, 0xffffffff;
+
+    @%p9 bra M82_ST_EL;
+    st.global.L1::no_allocate.v8.b32 [%rd8], {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7};
+    ret;
+M82_ST_EL:
+    createpolicy.fractional.L2::evict_last.b64 %rd_el, 1.0;
+    st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd8], {%r0,%r1,%r2,%r3,%r4,%r5,%r6,%r7}, %rd_el;
+    ret;
+
+M82_TAIL:
+    setp.ne.u64 %p4, %rd4, %rd3;
+    @%p4 bra M82_DONE;
+    shl.b64 %rd13, %rd3, 8;
+    sub.u64 %rd14, %rd2, %rd13;
+    setp.eq.u64 %p5, %rd14, 0;
+    @%p5 bra M82_DONE;
+    cvt.u64.u32 %rd15, %u3;
+M82_TLOOP:
+    setp.ge.u64 %p6, %rd15, %rd14;
+    @%p6 bra M82_DONE;
+    add.u64 %rd16, %rd13, %rd15;
+    mul.lo.u64 %rd17, %rd16, 12;
+    add.u64 %rd17, %rd0, %rd17;
+    ld.global.f32 %f0, [%rd17];
+    ld.global.f32 %f1, [%rd17+4];
+    ld.global.f32 %f2, [%rd17+8];
+    mul.f32    %f4, %f2, %f14;
+    fma.rn.f32 %f4, %f1, %f13, %f4;
+    fma.rn.f32 %f4, %f0, %f12, %f4;
+    shl.b64 %rd18, %rd16, 2;
+    add.u64 %rd18, %rd1, %rd18;
+    st.global.f32 [%rd18], %f4;
+    add.u64 %rd15, %rd15, 32;
+    bra M82_TLOOP;
+
+M82_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m83(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[4];
+    .reg .pred %p<6>;
+    .reg .u32  %u<12>;
+    .reg .u64  %rd<15>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 14;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M83_TAIL;
+
+    // Wave-19b: 4-Tile Pipelined 4x48 KiB = 192 KiB TMA (16384 CTAs, 0 bar.sync between all 4 tiles!) + Tail-112M Asym L2!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 1792;
+
+    mul.lo.u64 %rd5, %rd4, 196608;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    add.u64 %rd11, %rd5, 98304;
+    add.u64 %rd12, %rd5, 147456;
+    shl.b64 %rd6, %rd4, 16;
+    shl.b32 %u5, %u0, 4;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+16], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+24], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+16], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+24], 49152;
+    @%p4 bra M83_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+98304], [%rd11], 49152, [mbar+16];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+147456], [%rd12], 49152, [mbar+24];
+    bra M83_LD_DONE;
+M83_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+98304], [%rd11], 49152, [mbar+16], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+147456], [%rd12], 49152, [mbar+24], %rd9;
+M83_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    mov.u32 %u7, 0;
+    @%p4 createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+
+M83_STAGE:
+    shl.b32 %u8, %u7, 3;
+    mov.u32 %u9, mbar;
+    add.u32 %u9, %u9, %u8;
+M83_W:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [%u9], 0, 10000000;
+    @!%p2 bra M83_W;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.L1::no_allocate.v4.f32 [%rd6], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.L1::no_allocate.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.L1::no_allocate.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.L1::no_allocate.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15}, %rd10;
+    add.u32 %u2, %u2, 49152;
+    add.u64 %rd6, %rd6, 16384;
+    add.u32 %u7, %u7, 1;
+    setp.lt.u32 %p5, %u7, 4;
+    @%p5 bra M83_STAGE;
+    ret;
+
+M83_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M83_DONE;
+    shl.b64 %rd5, %rd3, 14;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M83_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M83_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M83_TLOOP;
+
+M83_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m84(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[2];
+    .reg .pred %p<7>;
+    .reg .u32  %u<12>;
+    .reg .b32  %r<16>;
+    .reg .u64  %rd<12>;
+    .reg .f32  %f<24>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 13;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M84_TAIL;
+
+    // Wave-19b: m61 (2x48K Pipelined TMA) + Zero-Conflict shfl.bfly STG.256 (v8.b32, 2x store width!) + Tail-112M Asym L2!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 3584;
+
+    mul.lo.u64 %rd5, %rd4, 98304;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    shl.b64 %rd6, %rd4, 15;
+    and.b32 %u8, %u0, 1;
+    setp.ne.u32 %p5, %u8, 0;
+    shr.u32 %u9, %u0, 1;
+    shl.b32 %u5, %u9, 5;
+    shl.b32 %u10, %u8, 12;
+    add.u32 %u5, %u5, %u10;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p4 bra M84_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    bra M84_LD_DONE;
+M84_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+M84_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    @%p4 createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+    mov.u32 %u7, 0;
+
+M84_TILE:
+    shl.b32 %u11, %u7, 3;
+    mov.u32 %u4, mbar;
+    add.u32 %u4, %u4, %u11;
+M84_W:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [%u4], 0, 10000000;
+    @!%p2 bra M84_W;
+
+    // Strip pair 0 (0 and +12288) -> 4x shfl.bfly -> 1x STG.256!
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f16, %f2, 0f3DE978D5; fma.rn.f32 %f16, %f1, 0f3F1645A2, %f16; fma.rn.f32 %f16, %f0, 0f3E99096C, %f16;
+    mul.f32 %f17, %f5, 0f3DE978D5; fma.rn.f32 %f17, %f4, 0f3F1645A2, %f17; fma.rn.f32 %f17, %f3, 0f3E99096C, %f17;
+    mul.f32 %f18, %f8, 0f3DE978D5; fma.rn.f32 %f18, %f7, 0f3F1645A2, %f18; fma.rn.f32 %f18, %f6, 0f3E99096C, %f18;
+    mul.f32 %f19, %f11, 0f3DE978D5; fma.rn.f32 %f19, %f10, 0f3F1645A2, %f19; fma.rn.f32 %f19, %f9, 0f3E99096C, %f19;
+    mov.b32 %r0, %f12; mov.b32 %r1, %f13; mov.b32 %r2, %f14; mov.b32 %r3, %f15;
+    mov.b32 %r4, %f16; mov.b32 %r5, %f17; mov.b32 %r6, %f18; mov.b32 %r7, %f19;
+    selp.b32 %r8,  %r0, %r4, %p5; selp.b32 %r9,  %r1, %r5, %p5; selp.b32 %r10, %r2, %r6, %p5; selp.b32 %r11, %r3, %r7, %p5;
+    shfl.sync.bfly.b32 %r12, %r8,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r13, %r9,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r14, %r10, 1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r15, %r11, 1, 31, 0xffffffff;
+    selp.b32 %r8,  %r12, %r0,  %p5; selp.b32 %r9,  %r13, %r1,  %p5; selp.b32 %r10, %r14, %r2,  %p5; selp.b32 %r11, %r15, %r3,  %p5;
+    selp.b32 %r12, %r4,  %r12, %p5; selp.b32 %r13, %r5,  %r13, %p5; selp.b32 %r14, %r6,  %r14, %p5; selp.b32 %r15, %r7,  %r15, %p5;
+    @!%p4 st.global.L1::no_allocate.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, %rd10;
+
+    // Strip pair 1 (+24576 and +36864) -> 4x shfl.bfly -> 1x STG.256!
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f16, %f2, 0f3DE978D5; fma.rn.f32 %f16, %f1, 0f3F1645A2, %f16; fma.rn.f32 %f16, %f0, 0f3E99096C, %f16;
+    mul.f32 %f17, %f5, 0f3DE978D5; fma.rn.f32 %f17, %f4, 0f3F1645A2, %f17; fma.rn.f32 %f17, %f3, 0f3E99096C, %f17;
+    mul.f32 %f18, %f8, 0f3DE978D5; fma.rn.f32 %f18, %f7, 0f3F1645A2, %f18; fma.rn.f32 %f18, %f6, 0f3E99096C, %f18;
+    mul.f32 %f19, %f11, 0f3DE978D5; fma.rn.f32 %f19, %f10, 0f3F1645A2, %f19; fma.rn.f32 %f19, %f9, 0f3E99096C, %f19;
+    mov.b32 %r0, %f12; mov.b32 %r1, %f13; mov.b32 %r2, %f14; mov.b32 %r3, %f15;
+    mov.b32 %r4, %f16; mov.b32 %r5, %f17; mov.b32 %r6, %f18; mov.b32 %r7, %f19;
+    selp.b32 %r8,  %r0, %r4, %p5; selp.b32 %r9,  %r1, %r5, %p5; selp.b32 %r10, %r2, %r6, %p5; selp.b32 %r11, %r3, %r7, %p5;
+    shfl.sync.bfly.b32 %r12, %r8,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r13, %r9,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r14, %r10, 1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r15, %r11, 1, 31, 0xffffffff;
+    selp.b32 %r8,  %r12, %r0,  %p5; selp.b32 %r9,  %r13, %r1,  %p5; selp.b32 %r10, %r14, %r2,  %p5; selp.b32 %r11, %r15, %r3,  %p5;
+    selp.b32 %r12, %r4,  %r12, %p5; selp.b32 %r13, %r5,  %r13, %p5; selp.b32 %r14, %r6,  %r14, %p5; selp.b32 %r15, %r7,  %r15, %p5;
+    @!%p4 st.global.L1::no_allocate.v8.b32 [%rd6+8192], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd6+8192], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, %rd10;
+
+    add.u32 %u2, %u2, 49152;
+    add.u64 %rd6, %rd6, 16384;
+    add.u32 %u7, %u7, 1;
+    setp.lt.u32 %p6, %u7, 2;
+    @%p6 bra M84_TILE;
+    ret;
+
+M84_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M84_DONE;
+    shl.b64 %rd5, %rd3, 13;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M84_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M84_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M84_TLOOP;
+
+M84_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m85(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[4];
+    .reg .pred %p<7>;
+    .reg .u32  %u<12>;
+    .reg .b32  %r<16>;
+    .reg .u64  %rd<15>;
+    .reg .f32  %f<24>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 14;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M85_TAIL;
+
+    // Wave-19c: m83 (4x48K = 192 KiB 4-Tile Pipelined TMA) + m84 (Zero-Conflict shfl.bfly STG.256) + Tail-112M Asym L2!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 1792;
+
+    mul.lo.u64 %rd5, %rd4, 196608;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    add.u64 %rd11, %rd5, 98304;
+    add.u64 %rd12, %rd5, 147456;
+    shl.b64 %rd6, %rd4, 16;
+    and.b32 %u8, %u0, 1;
+    setp.ne.u32 %p5, %u8, 0;
+    shr.u32 %u9, %u0, 1;
+    shl.b32 %u5, %u9, 5;
+    shl.b32 %u10, %u8, 12;
+    add.u32 %u5, %u5, %u10;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+16], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+24], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+16], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+24], 49152;
+    @%p4 bra M85_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+98304], [%rd11], 49152, [mbar+16];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+147456], [%rd12], 49152, [mbar+24];
+    bra M85_LD_DONE;
+M85_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+98304], [%rd11], 49152, [mbar+16], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+147456], [%rd12], 49152, [mbar+24], %rd9;
+M85_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    @%p4 createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+    mov.u32 %u7, 0;
+
+M85_TILE:
+    shl.b32 %u11, %u7, 3;
+    mov.u32 %u4, mbar;
+    add.u32 %u4, %u4, %u11;
+M85_W:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [%u4], 0, 10000000;
+    @!%p2 bra M85_W;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f16, %f2, 0f3DE978D5; fma.rn.f32 %f16, %f1, 0f3F1645A2, %f16; fma.rn.f32 %f16, %f0, 0f3E99096C, %f16;
+    mul.f32 %f17, %f5, 0f3DE978D5; fma.rn.f32 %f17, %f4, 0f3F1645A2, %f17; fma.rn.f32 %f17, %f3, 0f3E99096C, %f17;
+    mul.f32 %f18, %f8, 0f3DE978D5; fma.rn.f32 %f18, %f7, 0f3F1645A2, %f18; fma.rn.f32 %f18, %f6, 0f3E99096C, %f18;
+    mul.f32 %f19, %f11, 0f3DE978D5; fma.rn.f32 %f19, %f10, 0f3F1645A2, %f19; fma.rn.f32 %f19, %f9, 0f3E99096C, %f19;
+    mov.b32 %r0, %f12; mov.b32 %r1, %f13; mov.b32 %r2, %f14; mov.b32 %r3, %f15;
+    mov.b32 %r4, %f16; mov.b32 %r5, %f17; mov.b32 %r6, %f18; mov.b32 %r7, %f19;
+    selp.b32 %r8,  %r0, %r4, %p5; selp.b32 %r9,  %r1, %r5, %p5; selp.b32 %r10, %r2, %r6, %p5; selp.b32 %r11, %r3, %r7, %p5;
+    shfl.sync.bfly.b32 %r12, %r8,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r13, %r9,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r14, %r10, 1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r15, %r11, 1, 31, 0xffffffff;
+    selp.b32 %r8,  %r12, %r0,  %p5; selp.b32 %r9,  %r13, %r1,  %p5; selp.b32 %r10, %r14, %r2,  %p5; selp.b32 %r11, %r15, %r3,  %p5;
+    selp.b32 %r12, %r4,  %r12, %p5; selp.b32 %r13, %r5,  %r13, %p5; selp.b32 %r14, %r6,  %r14, %p5; selp.b32 %r15, %r7,  %r15, %p5;
+    @!%p4 st.global.L1::no_allocate.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, %rd10;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f16, %f2, 0f3DE978D5; fma.rn.f32 %f16, %f1, 0f3F1645A2, %f16; fma.rn.f32 %f16, %f0, 0f3E99096C, %f16;
+    mul.f32 %f17, %f5, 0f3DE978D5; fma.rn.f32 %f17, %f4, 0f3F1645A2, %f17; fma.rn.f32 %f17, %f3, 0f3E99096C, %f17;
+    mul.f32 %f18, %f8, 0f3DE978D5; fma.rn.f32 %f18, %f7, 0f3F1645A2, %f18; fma.rn.f32 %f18, %f6, 0f3E99096C, %f18;
+    mul.f32 %f19, %f11, 0f3DE978D5; fma.rn.f32 %f19, %f10, 0f3F1645A2, %f19; fma.rn.f32 %f19, %f9, 0f3E99096C, %f19;
+    mov.b32 %r0, %f12; mov.b32 %r1, %f13; mov.b32 %r2, %f14; mov.b32 %r3, %f15;
+    mov.b32 %r4, %f16; mov.b32 %r5, %f17; mov.b32 %r6, %f18; mov.b32 %r7, %f19;
+    selp.b32 %r8,  %r0, %r4, %p5; selp.b32 %r9,  %r1, %r5, %p5; selp.b32 %r10, %r2, %r6, %p5; selp.b32 %r11, %r3, %r7, %p5;
+    shfl.sync.bfly.b32 %r12, %r8,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r13, %r9,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r14, %r10, 1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r15, %r11, 1, 31, 0xffffffff;
+    selp.b32 %r8,  %r12, %r0,  %p5; selp.b32 %r9,  %r13, %r1,  %p5; selp.b32 %r10, %r14, %r2,  %p5; selp.b32 %r11, %r15, %r3,  %p5;
+    selp.b32 %r12, %r4,  %r12, %p5; selp.b32 %r13, %r5,  %r13, %p5; selp.b32 %r14, %r6,  %r14, %p5; selp.b32 %r15, %r7,  %r15, %p5;
+    @!%p4 st.global.L1::no_allocate.v8.b32 [%rd6+8192], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd6+8192], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, %rd10;
+
+    add.u32 %u2, %u2, 49152;
+    add.u64 %rd6, %rd6, 16384;
+    add.u32 %u7, %u7, 1;
+    setp.lt.u32 %p6, %u7, 4;
+    @%p6 bra M85_TILE;
+    ret;
+
+M85_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M85_DONE;
+    shl.b64 %rd5, %rd3, 14;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M85_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M85_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M85_TLOOP;
+
+M85_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m86(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[4];
+    .reg .pred %p<9>;
+    .reg .u32  %u<12>;
+    .reg .b32  %r<16>;
+    .reg .u64  %rd<15>;
+    .reg .f32  %f<24>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 14;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M86_TAIL;
+
+    // Wave-19c: m85 (4x48K TMA + shfl.bfly STG.256) + Two-Band L2 (72M EL + 56M EN = 128M, X_Band2=EF)!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 896;
+    setp.le.u64 %p7, %rd7, 2048;
+    setp.gt.and.u64 %p8, %rd7, 896, %p7;
+
+    mul.lo.u64 %rd5, %rd4, 196608;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    add.u64 %rd11, %rd5, 98304;
+    add.u64 %rd12, %rd5, 147456;
+    shl.b64 %rd6, %rd4, 16;
+    and.b32 %u8, %u0, 1;
+    setp.ne.u32 %p5, %u8, 0;
+    shr.u32 %u9, %u0, 1;
+    shl.b32 %u5, %u9, 5;
+    shl.b32 %u10, %u8, 12;
+    add.u32 %u5, %u5, %u10;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+16], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+24], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+16], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+24], 49152;
+    @%p4 bra M86_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+98304], [%rd11], 49152, [mbar+16];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+147456], [%rd12], 49152, [mbar+24];
+    bra M86_LD_DONE;
+M86_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+98304], [%rd11], 49152, [mbar+16], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+147456], [%rd12], 49152, [mbar+24], %rd9;
+M86_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    @%p8 createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+    mov.u32 %u7, 0;
+
+M86_TILE:
+    shl.b32 %u11, %u7, 3;
+    mov.u32 %u4, mbar;
+    add.u32 %u4, %u4, %u11;
+M86_W:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [%u4], 0, 10000000;
+    @!%p2 bra M86_W;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f16, %f2, 0f3DE978D5; fma.rn.f32 %f16, %f1, 0f3F1645A2, %f16; fma.rn.f32 %f16, %f0, 0f3E99096C, %f16;
+    mul.f32 %f17, %f5, 0f3DE978D5; fma.rn.f32 %f17, %f4, 0f3F1645A2, %f17; fma.rn.f32 %f17, %f3, 0f3E99096C, %f17;
+    mul.f32 %f18, %f8, 0f3DE978D5; fma.rn.f32 %f18, %f7, 0f3F1645A2, %f18; fma.rn.f32 %f18, %f6, 0f3E99096C, %f18;
+    mul.f32 %f19, %f11, 0f3DE978D5; fma.rn.f32 %f19, %f10, 0f3F1645A2, %f19; fma.rn.f32 %f19, %f9, 0f3E99096C, %f19;
+    mov.b32 %r0, %f12; mov.b32 %r1, %f13; mov.b32 %r2, %f14; mov.b32 %r3, %f15;
+    mov.b32 %r4, %f16; mov.b32 %r5, %f17; mov.b32 %r6, %f18; mov.b32 %r7, %f19;
+    selp.b32 %r8,  %r0, %r4, %p5; selp.b32 %r9,  %r1, %r5, %p5; selp.b32 %r10, %r2, %r6, %p5; selp.b32 %r11, %r3, %r7, %p5;
+    shfl.sync.bfly.b32 %r12, %r8,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r13, %r9,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r14, %r10, 1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r15, %r11, 1, 31, 0xffffffff;
+    selp.b32 %r8,  %r12, %r0,  %p5; selp.b32 %r9,  %r13, %r1,  %p5; selp.b32 %r10, %r14, %r2,  %p5; selp.b32 %r11, %r15, %r3,  %p5;
+    selp.b32 %r12, %r4,  %r12, %p5; selp.b32 %r13, %r5,  %r13, %p5; selp.b32 %r14, %r6,  %r14, %p5; selp.b32 %r15, %r7,  %r15, %p5;
+    @!%p8 st.global.L1::no_allocate.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15};
+    @%p8  st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, %rd10;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f16, %f2, 0f3DE978D5; fma.rn.f32 %f16, %f1, 0f3F1645A2, %f16; fma.rn.f32 %f16, %f0, 0f3E99096C, %f16;
+    mul.f32 %f17, %f5, 0f3DE978D5; fma.rn.f32 %f17, %f4, 0f3F1645A2, %f17; fma.rn.f32 %f17, %f3, 0f3E99096C, %f17;
+    mul.f32 %f18, %f8, 0f3DE978D5; fma.rn.f32 %f18, %f7, 0f3F1645A2, %f18; fma.rn.f32 %f18, %f6, 0f3E99096C, %f18;
+    mul.f32 %f19, %f11, 0f3DE978D5; fma.rn.f32 %f19, %f10, 0f3F1645A2, %f19; fma.rn.f32 %f19, %f9, 0f3E99096C, %f19;
+    mov.b32 %r0, %f12; mov.b32 %r1, %f13; mov.b32 %r2, %f14; mov.b32 %r3, %f15;
+    mov.b32 %r4, %f16; mov.b32 %r5, %f17; mov.b32 %r6, %f18; mov.b32 %r7, %f19;
+    selp.b32 %r8,  %r0, %r4, %p5; selp.b32 %r9,  %r1, %r5, %p5; selp.b32 %r10, %r2, %r6, %p5; selp.b32 %r11, %r3, %r7, %p5;
+    shfl.sync.bfly.b32 %r12, %r8,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r13, %r9,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r14, %r10, 1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r15, %r11, 1, 31, 0xffffffff;
+    selp.b32 %r8,  %r12, %r0,  %p5; selp.b32 %r9,  %r13, %r1,  %p5; selp.b32 %r10, %r14, %r2,  %p5; selp.b32 %r11, %r15, %r3,  %p5;
+    selp.b32 %r12, %r4,  %r12, %p5; selp.b32 %r13, %r5,  %r13, %p5; selp.b32 %r14, %r6,  %r14, %p5; selp.b32 %r15, %r7,  %r15, %p5;
+    @!%p8 st.global.L1::no_allocate.v8.b32 [%rd6+8192], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15};
+    @%p8  st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd6+8192], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, %rd10;
+
+    add.u32 %u2, %u2, 49152;
+    add.u64 %rd6, %rd6, 16384;
+    add.u32 %u7, %u7, 1;
+    setp.lt.u32 %p6, %u7, 4;
+    @%p6 bra M86_TILE;
+    ret;
+
+M86_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M86_DONE;
+    shl.b64 %rd5, %rd3, 14;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M86_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M86_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M86_TLOOP;
+
+M86_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m87(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 512, 1, 1
+{
+    .shared .align 8 .b64 mbar[4];
+    .reg .pred %p<7>;
+    .reg .u32  %u<12>;
+    .reg .b32  %r<16>;
+    .reg .u64  %rd<15>;
+    .reg .f32  %f<24>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 14;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M87_TAIL;
+
+    // Wave-19c: 512T (16 warps/SM, 2x latency hiding!) + 4x48K = 192 KiB TMA + 1x shfl.bfly STG.256/tile + Tail-112M Asym L2!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 1792;
+
+    mul.lo.u64 %rd5, %rd4, 196608;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    add.u64 %rd11, %rd5, 98304;
+    add.u64 %rd12, %rd5, 147456;
+    shl.b64 %rd6, %rd4, 16;
+    and.b32 %u8, %u0, 1;
+    setp.ne.u32 %p5, %u8, 0;
+    shr.u32 %u9, %u0, 1;
+    shl.b32 %u5, %u9, 5;
+    shl.b32 %u10, %u8, 13;
+    add.u32 %u5, %u5, %u10;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+16], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+24], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+16], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+24], 49152;
+    @%p4 bra M87_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+98304], [%rd11], 49152, [mbar+16];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+147456], [%rd12], 49152, [mbar+24];
+    bra M87_LD_DONE;
+M87_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+98304], [%rd11], 49152, [mbar+16], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+147456], [%rd12], 49152, [mbar+24], %rd9;
+M87_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    @%p4 createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+    mov.u32 %u7, 0;
+
+M87_TILE:
+    shl.b32 %u11, %u7, 3;
+    mov.u32 %u4, mbar;
+    add.u32 %u4, %u4, %u11;
+M87_W:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [%u4], 0, 10000000;
+    @!%p2 bra M87_W;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f16, %f2, 0f3DE978D5; fma.rn.f32 %f16, %f1, 0f3F1645A2, %f16; fma.rn.f32 %f16, %f0, 0f3E99096C, %f16;
+    mul.f32 %f17, %f5, 0f3DE978D5; fma.rn.f32 %f17, %f4, 0f3F1645A2, %f17; fma.rn.f32 %f17, %f3, 0f3E99096C, %f17;
+    mul.f32 %f18, %f8, 0f3DE978D5; fma.rn.f32 %f18, %f7, 0f3F1645A2, %f18; fma.rn.f32 %f18, %f6, 0f3E99096C, %f18;
+    mul.f32 %f19, %f11, 0f3DE978D5; fma.rn.f32 %f19, %f10, 0f3F1645A2, %f19; fma.rn.f32 %f19, %f9, 0f3E99096C, %f19;
+    mov.b32 %r0, %f12; mov.b32 %r1, %f13; mov.b32 %r2, %f14; mov.b32 %r3, %f15;
+    mov.b32 %r4, %f16; mov.b32 %r5, %f17; mov.b32 %r6, %f18; mov.b32 %r7, %f19;
+    selp.b32 %r8,  %r0, %r4, %p5; selp.b32 %r9,  %r1, %r5, %p5; selp.b32 %r10, %r2, %r6, %p5; selp.b32 %r11, %r3, %r7, %p5;
+    shfl.sync.bfly.b32 %r12, %r8,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r13, %r9,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r14, %r10, 1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r15, %r11, 1, 31, 0xffffffff;
+    selp.b32 %r8,  %r12, %r0,  %p5; selp.b32 %r9,  %r13, %r1,  %p5; selp.b32 %r10, %r14, %r2,  %p5; selp.b32 %r11, %r15, %r3,  %p5;
+    selp.b32 %r12, %r4,  %r12, %p5; selp.b32 %r13, %r5,  %r13, %p5; selp.b32 %r14, %r6,  %r14, %p5; selp.b32 %r15, %r7,  %r15, %p5;
+    @!%p4 st.global.L1::no_allocate.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, %rd10;
+
+    add.u32 %u2, %u2, 49152;
+    add.u64 %rd6, %rd6, 16384;
+    add.u32 %u7, %u7, 1;
+    setp.lt.u32 %p6, %u7, 4;
+    @%p6 bra M87_TILE;
+    ret;
+
+M87_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M87_DONE;
+    shl.b64 %rd5, %rd3, 14;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M87_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M87_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 512;
+    bra M87_TLOOP;
+
+M87_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m88(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 512, 1, 1
+{
+    .shared .align 8 .b64 mbar[4];
+    .reg .pred %p<9>;
+    .reg .u32  %u<12>;
+    .reg .b32  %r<16>;
+    .reg .u64  %rd<15>;
+    .reg .f32  %f<24>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 14;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M88_TAIL;
+
+    // Wave-19c: m87 (512T 4x48K TMA + shfl.bfly STG.256) + Two-Band L2 (72M EL + 56M EN = 128M, X_Band2=EF)!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 896;
+    setp.le.u64 %p7, %rd7, 2048;
+    setp.gt.and.u64 %p8, %rd7, 896, %p7;
+
+    mul.lo.u64 %rd5, %rd4, 196608;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    add.u64 %rd11, %rd5, 98304;
+    add.u64 %rd12, %rd5, 147456;
+    shl.b64 %rd6, %rd4, 16;
+    and.b32 %u8, %u0, 1;
+    setp.ne.u32 %p5, %u8, 0;
+    shr.u32 %u9, %u0, 1;
+    shl.b32 %u5, %u9, 5;
+    shl.b32 %u10, %u8, 13;
+    add.u32 %u5, %u5, %u10;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+16], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+24], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+16], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+24], 49152;
+    @%p4 bra M88_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+98304], [%rd11], 49152, [mbar+16];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+147456], [%rd12], 49152, [mbar+24];
+    bra M88_LD_DONE;
+M88_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+98304], [%rd11], 49152, [mbar+16], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+147456], [%rd12], 49152, [mbar+24], %rd9;
+M88_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    @%p8 createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+    mov.u32 %u7, 0;
+
+M88_TILE:
+    shl.b32 %u11, %u7, 3;
+    mov.u32 %u4, mbar;
+    add.u32 %u4, %u4, %u11;
+M88_W:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [%u4], 0, 10000000;
+    @!%p2 bra M88_W;
+
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f16, %f2, 0f3DE978D5; fma.rn.f32 %f16, %f1, 0f3F1645A2, %f16; fma.rn.f32 %f16, %f0, 0f3E99096C, %f16;
+    mul.f32 %f17, %f5, 0f3DE978D5; fma.rn.f32 %f17, %f4, 0f3F1645A2, %f17; fma.rn.f32 %f17, %f3, 0f3E99096C, %f17;
+    mul.f32 %f18, %f8, 0f3DE978D5; fma.rn.f32 %f18, %f7, 0f3F1645A2, %f18; fma.rn.f32 %f18, %f6, 0f3E99096C, %f18;
+    mul.f32 %f19, %f11, 0f3DE978D5; fma.rn.f32 %f19, %f10, 0f3F1645A2, %f19; fma.rn.f32 %f19, %f9, 0f3E99096C, %f19;
+    mov.b32 %r0, %f12; mov.b32 %r1, %f13; mov.b32 %r2, %f14; mov.b32 %r3, %f15;
+    mov.b32 %r4, %f16; mov.b32 %r5, %f17; mov.b32 %r6, %f18; mov.b32 %r7, %f19;
+    selp.b32 %r8,  %r0, %r4, %p5; selp.b32 %r9,  %r1, %r5, %p5; selp.b32 %r10, %r2, %r6, %p5; selp.b32 %r11, %r3, %r7, %p5;
+    shfl.sync.bfly.b32 %r12, %r8,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r13, %r9,  1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r14, %r10, 1, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r15, %r11, 1, 31, 0xffffffff;
+    selp.b32 %r8,  %r12, %r0,  %p5; selp.b32 %r9,  %r13, %r1,  %p5; selp.b32 %r10, %r14, %r2,  %p5; selp.b32 %r11, %r15, %r3,  %p5;
+    selp.b32 %r12, %r4,  %r12, %p5; selp.b32 %r13, %r5,  %r13, %p5; selp.b32 %r14, %r6,  %r14, %p5; selp.b32 %r15, %r7,  %r15, %p5;
+    @!%p8 st.global.L1::no_allocate.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15};
+    @%p8  st.global.L1::no_allocate.L2::cache_hint.v8.b32 [%rd6], {%r8,%r9,%r10,%r11,%r12,%r13,%r14,%r15}, %rd10;
+
+    add.u32 %u2, %u2, 49152;
+    add.u64 %rd6, %rd6, 16384;
+    add.u32 %u7, %u7, 1;
+    setp.lt.u32 %p6, %u7, 4;
+    @%p6 bra M88_TILE;
+    ret;
+
+M88_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M88_DONE;
+    shl.b64 %rd5, %rd3, 14;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M88_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M88_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 512;
+    bra M88_TLOOP;
+
+M88_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m89(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[4];
+    .reg .pred %p<8>;
+    .reg .u32  %u<12>;
+    .reg .u64  %rd<15>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 14;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M89_TAIL;
+
+    // Wave-19c: m83 (256T 4x48K TMA STG.128) + Two-Band L2 (72M EL + 56M EN = 128M, X_Band2=EF)!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 896;
+    setp.le.u64 %p6, %rd7, 2048;
+    setp.gt.and.u64 %p7, %rd7, 896, %p6;
+
+    mul.lo.u64 %rd5, %rd4, 196608;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    add.u64 %rd11, %rd5, 98304;
+    add.u64 %rd12, %rd5, 147456;
+    shl.b64 %rd6, %rd4, 16;
+    shl.b32 %u5, %u0, 4;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+16], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+24], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+16], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+24], 49152;
+    @%p4 bra M89_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+98304], [%rd11], 49152, [mbar+16];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+147456], [%rd12], 49152, [mbar+24];
+    bra M89_LD_DONE;
+M89_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+98304], [%rd11], 49152, [mbar+16], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+147456], [%rd12], 49152, [mbar+24], %rd9;
+M89_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    mov.u32 %u7, 0;
+    @%p7 createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+
+M89_STAGE:
+    shl.b32 %u8, %u7, 3;
+    mov.u32 %u9, mbar;
+    add.u32 %u9, %u9, %u8;
+M89_W:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [%u9], 0, 10000000;
+    @!%p2 bra M89_W;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p7 st.global.L1::no_allocate.v4.f32 [%rd6], {%f12,%f13,%f14,%f15};
+    @%p7  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p7 st.global.L1::no_allocate.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15};
+    @%p7  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p7 st.global.L1::no_allocate.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15};
+    @%p7  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p7 st.global.L1::no_allocate.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15};
+    @%p7  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15}, %rd10;
+    add.u32 %u2, %u2, 49152;
+    add.u64 %rd6, %rd6, 16384;
+    add.u32 %u7, %u7, 1;
+    setp.lt.u32 %p5, %u7, 4;
+    @%p5 bra M89_STAGE;
+    ret;
+
+M89_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M89_DONE;
+    shl.b64 %rd5, %rd3, 14;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M89_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M89_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M89_TLOOP;
+
+M89_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m90(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[4];
+    .reg .pred %p<6>;
+    .reg .u32  %u<12>;
+    .reg .u64  %rd<15>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 14;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M90_TAIL;
+
+    // Wave-19d: m83 (4x48K TMA) with ALL X = L2::evict_first (100% streaming X, zero L2 pollution!) + Tail-112M Y = L2::evict_last!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 1792;
+
+    mul.lo.u64 %rd5, %rd4, 196608;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    add.u64 %rd11, %rd5, 98304;
+    add.u64 %rd12, %rd5, 147456;
+    shl.b64 %rd6, %rd4, 16;
+    shl.b32 %u5, %u0, 4;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+16], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+24], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+16], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+24], 49152;
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+98304], [%rd11], 49152, [mbar+16], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+147456], [%rd12], 49152, [mbar+24], %rd9;
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    mov.u32 %u7, 0;
+    @%p4 createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+
+M90_STAGE:
+    shl.b32 %u8, %u7, 3;
+    mov.u32 %u9, mbar;
+    add.u32 %u9, %u9, %u8;
+M90_W:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [%u9], 0, 10000000;
+    @!%p2 bra M90_W;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.L1::no_allocate.v4.f32 [%rd6], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.L1::no_allocate.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.L1::no_allocate.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.L1::no_allocate.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15}, %rd10;
+    add.u32 %u2, %u2, 49152;
+    add.u64 %rd6, %rd6, 16384;
+    add.u32 %u7, %u7, 1;
+    setp.lt.u32 %p5, %u7, 4;
+    @%p5 bra M90_STAGE;
+    ret;
+
+M90_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M90_DONE;
+    shl.b64 %rd5, %rd3, 14;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M90_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M90_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M90_TLOOP;
+
+M90_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m91(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[2];
+    .reg .pred %p<6>;
+    .reg .u32  %u<12>;
+    .reg .u64  %rd<14>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 13;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M91_TAIL;
+
+    // Wave-19d: 100% DUAL-TMA! 2x48K TMA Load + 2x16K TMA Bulk Store (cp.async.bulk.global.shared::cta, ZERO STG!) + Tail-112M!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 3584;
+
+    mul.lo.u64 %rd5, %rd4, 98304;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    shl.b64 %rd6, %rd4, 15;
+    add.u64 %rd6, %rd1, %rd6;
+    add.u64 %rd11, %rd6, 16384;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p4 bra M91_LD_TAIL;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn], [%rd5], 49152, [mbar];
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes [sm_dyn+49152], [%rd8], 49152, [mbar+8];
+    bra M91_LD_DONE;
+M91_LD_TAIL:
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+M91_LD_DONE:
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    add.u32 %u4, %u2, 49152;
+    mov.u32 %u7, sm_dyn;
+    add.u32 %u7, %u7, 98304;
+    shl.b32 %u8, %u0, 4;
+    add.u32 %u7, %u7, %u8;
+    add.u32 %u9, %u7, 16384;
+
+M91_W0:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar], 0, 10000000;
+    @!%p2 bra M91_W0;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%u7], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%u7+4096], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%u7+8192], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%u7+12288], {%f12,%f13,%f14,%f15};
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 cp.async.bulk.global.shared::cta.bulk_group [%rd6], [sm_dyn+98304], 16384;
+
+M91_W1:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [mbar+8], 0, 10000000;
+    @!%p2 bra M91_W1;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%u9], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%u9+4096], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%u9+8192], {%f12,%f13,%f14,%f15};
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u4+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u4+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u4+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    st.shared.v4.f32 [%u9+12288], {%f12,%f13,%f14,%f15};
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 cp.async.bulk.global.shared::cta.bulk_group [%rd11], [sm_dyn+114688], 16384;
+    @%p1 cp.async.bulk.commit_group;
+    @%p1 cp.async.bulk.wait_group.read 0;
+    ret;
+
+M91_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M91_DONE;
+    shl.b64 %rd5, %rd3, 13;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M91_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M91_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M91_TLOOP;
+
+M91_DONE:
+    ret;
+}
+
+.visible .entry omega_grayscale_sm100a_m92(
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .u64 param_n
+)
+.maxntid 256, 1, 1
+{
+    .shared .align 8 .b64 mbar[4];
+    .reg .pred %p<6>;
+    .reg .u32  %u<12>;
+    .reg .u64  %rd<15>;
+    .reg .f32  %f<16>;
+
+    ld.param.u64 %rd0, [param_x];
+    ld.param.u64 %rd1, [param_y];
+    ld.param.u64 %rd2, [param_n];
+
+    mov.u32 %u0, %tid.x;
+    mov.u32 %u1, %ctaid.x;
+    shr.u64 %rd3, %rd2, 14;
+    cvt.u64.u32 %rd4, %u1;
+    setp.ge.u64 %p0, %rd4, %rd3;
+    @%p0 bra M92_TAIL;
+
+    // Wave-19d: m83 (4x48K TMA) with ALL X = L2::evict_first + Y_body = st.global.cs (EF) + Tail-112M Y = L2::evict_last!
+    sub.u64 %rd7, %rd3, %rd4;
+    setp.le.u64 %p4, %rd7, 1792;
+
+    mul.lo.u64 %rd5, %rd4, 196608;
+    add.u64 %rd5, %rd0, %rd5;
+    add.u64 %rd8, %rd5, 49152;
+    add.u64 %rd11, %rd5, 98304;
+    add.u64 %rd12, %rd5, 147456;
+    shl.b64 %rd6, %rd4, 16;
+    shl.b32 %u5, %u0, 4;
+    cvt.u64.u32 %rd7, %u5;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u64 %rd6, %rd1, %rd6;
+
+    shr.u32 %u6, %u0, 5;
+    setp.eq.u32 %p3, %u6, 0;
+    mov.pred %p1, 0;
+    @%p3 elect.sync _|%p1, 0xffffffff;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+8], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+16], 1;
+    @%p1 mbarrier.init.shared::cta.b64 [mbar+24], 1;
+    @%p1 fence.proxy.async.shared::cta;
+    bar.sync 0;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+8], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+16], 49152;
+    @%p1 mbarrier.arrive.expect_tx.release.cta.shared::cta.b64 _, [mbar+24], 49152;
+    @%p1 createpolicy.fractional.L2::evict_first.b64 %rd9, 1.0;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn], [%rd5], 49152, [mbar], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+49152], [%rd8], 49152, [mbar+8], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+98304], [%rd11], 49152, [mbar+16], %rd9;
+    @%p1 cp.async.bulk.shared::cta.global.mbarrier::complete_tx::bytes.L2::cache_hint [sm_dyn+147456], [%rd12], 49152, [mbar+24], %rd9;
+
+    mov.u32 %u2, sm_dyn;
+    mul.lo.u32 %u3, %u0, 48;
+    add.u32 %u2, %u2, %u3;
+    mov.u32 %u7, 0;
+    @%p4 createpolicy.fractional.L2::evict_last.b64 %rd10, 1.0;
+
+M92_STAGE:
+    shl.b32 %u8, %u7, 3;
+    mov.u32 %u9, mbar;
+    add.u32 %u9, %u9, %u8;
+M92_W:
+    mbarrier.try_wait.parity.acquire.cta.shared::cta.b64 %p2, [%u9], 0, 10000000;
+    @!%p2 bra M92_W;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+16]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+32];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.cs.v4.f32 [%rd6], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+12288]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+12304]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+12320];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.cs.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+4096], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+24576]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+24592]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+24608];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.cs.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+8192], {%f12,%f13,%f14,%f15}, %rd10;
+    ld.shared.v4.f32 {%f0,%f1,%f2,%f3}, [%u2+36864]; ld.shared.v4.f32 {%f4,%f5,%f6,%f7}, [%u2+36880]; ld.shared.v4.f32 {%f8,%f9,%f10,%f11}, [%u2+36896];
+    mul.f32 %f12, %f2, 0f3DE978D5; fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12; fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    mul.f32 %f13, %f5, 0f3DE978D5; fma.rn.f32 %f13, %f4, 0f3F1645A2, %f13; fma.rn.f32 %f13, %f3, 0f3E99096C, %f13;
+    mul.f32 %f14, %f8, 0f3DE978D5; fma.rn.f32 %f14, %f7, 0f3F1645A2, %f14; fma.rn.f32 %f14, %f6, 0f3E99096C, %f14;
+    mul.f32 %f15, %f11, 0f3DE978D5; fma.rn.f32 %f15, %f10, 0f3F1645A2, %f15; fma.rn.f32 %f15, %f9, 0f3E99096C, %f15;
+    @!%p4 st.global.cs.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15};
+    @%p4  st.global.L1::no_allocate.L2::cache_hint.v4.f32 [%rd6+12288], {%f12,%f13,%f14,%f15}, %rd10;
+    add.u32 %u2, %u2, 49152;
+    add.u64 %rd6, %rd6, 16384;
+    add.u32 %u7, %u7, 1;
+    setp.lt.u32 %p5, %u7, 4;
+    @%p5 bra M92_STAGE;
+    ret;
+
+M92_TAIL:
+    setp.ne.u64 %p0, %rd4, %rd3;
+    @%p0 bra M92_DONE;
+    shl.b64 %rd5, %rd3, 14;
+    cvt.u64.u32 %rd6, %u0;
+    add.u64 %rd5, %rd5, %rd6;
+M92_TLOOP:
+    setp.ge.u64 %p0, %rd5, %rd2;
+    @%p0 bra M92_DONE;
+    mul.lo.u64 %rd6, %rd5, 12;
+    add.u64 %rd6, %rd0, %rd6;
+    ld.global.cs.f32 %f0, [%rd6];
+    ld.global.cs.f32 %f1, [%rd6+4];
+    ld.global.cs.f32 %f2, [%rd6+8];
+    mul.f32    %f12, %f2, 0f3DE978D5;
+    fma.rn.f32 %f12, %f1, 0f3F1645A2, %f12;
+    fma.rn.f32 %f12, %f0, 0f3E99096C, %f12;
+    shl.b64 %rd6, %rd5, 2;
+    add.u64 %rd6, %rd1, %rd6;
+    st.global.f32 [%rd6], %f12;
+    add.u64 %rd5, %rd5, 256;
+    bra M92_TLOOP;
+
+M92_DONE:
+    ret;
+}
+
 .visible .entry omega_grayscale_scalar(
     .param .u64 param_x,
     .param .u64 param_y,
@@ -7317,8 +9459,10 @@ def _init_cuda():
     fn_v = ctypes.c_void_p(0)
     fn_s = ctypes.c_void_p(0)
     if use_100a:
-        if _GRAY_MODE == 0 or _GRAY_MODE == 53:
+        if _GRAY_MODE == 0:
             entry_v = b"omega_grayscale_sm100a"
+        elif _GRAY_MODE == 53:
+            entry_v = b"omega_grayscale_sm100a_m53"
         elif _GRAY_MODE == 36:
             entry_v = b"omega_grayscale_sm100a_m36"
         elif _GRAY_MODE == 38:
@@ -7403,6 +9547,32 @@ def _init_cuda():
             entry_v = b"omega_grayscale_sm100a_m78"
         elif _GRAY_MODE == 79:
             entry_v = b"omega_grayscale_sm100a_m79"
+        elif _GRAY_MODE == 80:
+            entry_v = b"omega_grayscale_sm100a_m80"
+        elif _GRAY_MODE == 81:
+            entry_v = b"omega_grayscale_sm100a_m81"
+        elif _GRAY_MODE == 82:
+            entry_v = b"omega_grayscale_sm100a_m82"
+        elif _GRAY_MODE == 83:
+            entry_v = b"omega_grayscale_sm100a_m83"
+        elif _GRAY_MODE == 84:
+            entry_v = b"omega_grayscale_sm100a_m84"
+        elif _GRAY_MODE == 85:
+            entry_v = b"omega_grayscale_sm100a_m85"
+        elif _GRAY_MODE == 86:
+            entry_v = b"omega_grayscale_sm100a_m86"
+        elif _GRAY_MODE == 87:
+            entry_v = b"omega_grayscale_sm100a_m87"
+        elif _GRAY_MODE == 88:
+            entry_v = b"omega_grayscale_sm100a_m88"
+        elif _GRAY_MODE == 89:
+            entry_v = b"omega_grayscale_sm100a_m89"
+        elif _GRAY_MODE == 90:
+            entry_v = b"omega_grayscale_sm100a_m90"
+        elif _GRAY_MODE == 91:
+            entry_v = b"omega_grayscale_sm100a_m91"
+        elif _GRAY_MODE == 92:
+            entry_v = b"omega_grayscale_sm100a_m92"
         else:
             entry_v = b"omega_grayscale_sm100a_m42"
     else:
@@ -7420,7 +9590,7 @@ def _init_cuda():
     _dyn_smem = 0
     _grid_cap = 0
     if use_100a:
-        if _GRAY_MODE == 0 or _GRAY_MODE == 53:
+        if _GRAY_MODE == 0 or _GRAY_MODE == 53 or _GRAY_MODE == 82:
             _align_mask = 31
             _tile_mask = 2047
             _tile_shift = 11
@@ -7456,8 +9626,8 @@ def _init_cuda():
             _tile_mask = 4095
             _tile_shift = 12
             _block_dim = 256
-        elif _GRAY_MODE == 57 or _GRAY_MODE == 61 or _GRAY_MODE == 62 or _GRAY_MODE == 68 or _GRAY_MODE == 71 or _GRAY_MODE == 72 or _GRAY_MODE == 73 or _GRAY_MODE == 74 or _GRAY_MODE == 76 or _GRAY_MODE == 77:
-            _align_mask = 31 if _GRAY_MODE in (57, 62) else 15
+        elif _GRAY_MODE == 57 or _GRAY_MODE == 61 or _GRAY_MODE == 62 or _GRAY_MODE == 68 or _GRAY_MODE == 71 or _GRAY_MODE == 72 or _GRAY_MODE == 73 or _GRAY_MODE == 74 or _GRAY_MODE == 76 or _GRAY_MODE == 77 or _GRAY_MODE == 80 or _GRAY_MODE == 81 or _GRAY_MODE == 84:
+            _align_mask = 31 if _GRAY_MODE in (57, 62, 84) else 15
             _tile_mask = 8191
             _tile_shift = 13
             _block_dim = 256
@@ -7479,6 +9649,24 @@ def _init_cuda():
             _tile_mask = 8191
             _tile_shift = 13
             _block_dim = 256
+        elif _GRAY_MODE == 83 or _GRAY_MODE == 85 or _GRAY_MODE == 86 or _GRAY_MODE == 87 or _GRAY_MODE == 88 or _GRAY_MODE == 89 or _GRAY_MODE == 90 or _GRAY_MODE == 92:
+            _align_mask = 31 if _GRAY_MODE in (85, 86, 87, 88) else 15
+            _tile_mask = 16383
+            _tile_shift = 14
+            _block_dim = 512 if _GRAY_MODE in (87, 88) else 256
+            _dyn_smem = 196608
+            rc = _cuFuncSetAttribute(fn_v, 8, _dyn_smem)
+            if rc != 0:
+                raise RuntimeError(f"cuFuncSetAttribute(MAX_DYNAMIC_SHARED) failed: {rc}")
+        elif _GRAY_MODE == 91:
+            _align_mask = 15
+            _tile_mask = 8191
+            _tile_shift = 13
+            _block_dim = 256
+            _dyn_smem = 131072
+            rc = _cuFuncSetAttribute(fn_v, 8, _dyn_smem)
+            if rc != 0:
+                raise RuntimeError(f"cuFuncSetAttribute(MAX_DYNAMIC_SHARED) failed: {rc}")
         elif _GRAY_MODE == 58:
             _align_mask = 31
             _tile_mask = 16383

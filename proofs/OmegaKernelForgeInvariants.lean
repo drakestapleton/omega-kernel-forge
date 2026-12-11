@@ -3335,6 +3335,112 @@ theorem q4_swar_neg_control_dropped_lane15_error :
     15 * 225 < 16 * 225 ∧ 16 * 225 - 15 * 225 = 225 := by
   decide
 
+/-!
+================================================================================
+SECTION 21: WAVE-19 MODAL B200 HARDWARE-GUIDED SUPEROPTIMIZATION INVARIANTS
+================================================================================
+-/
+
+/-- Theorem 21a (`histogram_v3` `m95`/`m96` exact `mul.hi.u32` magic `/148` division):
+    Proves that for every `nvec < 536,870,912` (`16 GiB` of `u8`),
+    `((nvec / 4) * 116080198) / 2^32 = nvec / 148` with zero rounding error. -/
+theorem hist_w19_magic_div148_exact (nvec : Nat) (h : nvec < 536870912) :
+    ((nvec / 4) * 116080198) / (2 ^ 32) = nvec / 148 := by
+  have hx : nvec / 4 < 134217728 := by omega
+  have h1 : nvec / 148 = (nvec / 4) / 37 := by omega
+  rw [h1]
+  have h2 : ∀ x : Nat, x < 134217728 → (x * 116080198) / (2 ^ 32) = x / 37 := by
+    intro x hxb
+    have hq : x = 37 * (x / 37) + x % 37 := (Nat.div_add_mod x 37).symm
+    have hr : x % 37 < 37 := Nat.mod_lt x (by decide)
+    have hq_bound : x / 37 ≤ 3627506 := by omega
+    have hlow : (x / 37) * 4294967296 ≤ x * 116080198 := by omega
+    have hhi : x * 116080198 < ((x / 37) + 1) * 4294967296 := by omega
+    have hpow : (2 ^ 32 : Nat) = 4294967296 := by decide
+    rw [hpow]
+    omega
+  exact h2 (nvec / 4) hx
+
+/-- Theorem 21b (`histogram_v3` `m88_c107` / `m100_c107` exact 3-round fast-path coverage):
+    At `cap = 107`, `1024` threads/CTA, `32 B` (`v8.b32`) per vector load,
+    `3 * 107 * 1024 = 328,704 ≥ 327,680 = 10,485,760 / 32`, covering all `10,485,760` bytes
+    in at most 3 rounds with zero 4th-round stragglers and `cap < 256` (`ATOMG.32` fast-path). -/
+theorem hist_w19_m100_c107_3round_exact :
+    let cap := 107
+    let gstr := cap * 1024
+    let nvec := 10485760 / 32
+    2 * gstr < nvec ∧ nvec ≤ 3 * gstr ∧ 10485760 % 32 = 0 ∧ cap < 256 := by
+  decide
+
+/-- Theorem 21c (`grayscale_v3` `m84`/`m85` `256T` and `m87`/`m88` `512T` `shfl.bfly` `STG.256` bijection):
+    Proves that the butterfly output byte-offset map `tid -> ((tid / 2) * 32) + ((tid % 2) * stride)`
+    is 32-byte aligned, stays inside its half-tile / full-tile bounds, and is strictly injective
+    across all threads in both `256T` (`stride = 4096`) and `512T` (`stride = 8192`). -/
+theorem gray_w19_bfly_stg256_bijection :
+    (∀ t : Nat, t < 256 →
+      let off := (t / 2) * 32 + (t % 2) * 4096
+      off % 32 = 0 ∧ off + 32 ≤ 8192) ∧
+    (∀ t1 t2 : Nat, t1 < 256 → t2 < 256 →
+      (t1 / 2) * 32 + (t1 % 2) * 4096 = (t2 / 2) * 32 + (t2 % 2) * 4096 → t1 = t2) ∧
+    (∀ t : Nat, t < 512 →
+      let off := (t / 2) * 32 + (t % 2) * 8192
+      off % 32 = 0 ∧ off + 32 ≤ 16384) ∧
+    (∀ t1 t2 : Nat, t1 < 512 → t2 < 512 →
+      (t1 / 2) * 32 + (t1 % 2) * 8192 = (t2 / 2) * 32 + (t2 % 2) * 8192 → t1 = t2) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro t ht; dsimp; omega
+  · intro t1 t2 h1 h2 heq; omega
+  · intro t ht; dsimp; omega
+  · intro t1 t2 h1 h2 heq; omega
+
+/-- Theorem 21d (`grayscale_v3` `m83` `4x48 KiB = 192 KiB` TMA + `112 MiB` Tail & Two-Band watermarks):
+    Proves SMEM fits within Blackwell B200's `228 KiB` dynamic SMEM cap, `16,384` CTAs cover
+    `16384 × 16384` pixels exactly, `1792 × 64 KiB = 112 MiB` exact tail watermark, and
+    Two-Band `896` (`56 MiB` EN) + `1152` (`72 MiB` EL) = `128 MiB` with EL strictly under
+    B200's measured `79.0625 MiB` (`82,903,040 B`) persisting L2 limit. -/
+theorem gray_w19_m83_4x48k_tma_and_tail112_exact :
+    4 * 49152 = 196608 ∧ 196608 ≤ 228 * 1024 ∧
+    16384 * 16384 = 268435456 ∧
+    1792 * 65536 = 112 * 1024 * 1024 ∧
+    (2048 - 896) * 65536 = 72 * 1024 * 1024 ∧
+    72 * 1024 * 1024 < 82903040 ∧
+    896 * 65536 = 56 * 1024 * 1024 := by
+  decide
+
+/-- Theorem 21e (`vectorsum_v3` `m93`–`m105` exact zero-tail tile partitions & `s8p` single-line fit):
+    Proves `52,428,800` floats partition with zero remainder across `32K` (`m93`), `64K` (`m99`/`m104`),
+    `128K` (`m100`/`m102`), `256K` (`m101`/`m103`), and `512K` (`m105`) tiles, `64T` zero-`bar.sync`
+    (`m95`) covers `2 warps × 8 iters × 2048 B = 32,768 B`, and `8` packed `f64` shards occupy
+    exactly `1 × 64 B` L2 sector. -/
+theorem vsum_w19_tile_partitions_and_s8p_exact :
+    6400 * 8192 = 52428800 ∧
+    3200 * 16384 = 52428800 ∧
+    1600 * 32768 = 52428800 ∧
+    800 * 65536 = 52428800 ∧
+    400 * 131072 = 52428800 ∧
+    2 * 8 * 2048 = 32768 ∧
+    8 * 8 = 64 := by
+  decide
+
+/-- Negative control 21a: magic `/148` multiplier `116080198` rounds up by `+1` at `x = 143,165,579`
+    (`37 * 3,869,339 + 36`), proving the `< 536,870,912` fast-path guard in `m95`/`m96` is mathematically mandatory. -/
+theorem hist_w19_neg_control_magic_div148_overflow_fails :
+    (143165579 * 116080198) / (2 ^ 32) ≠ 143165579 / 37 := by
+  decide
+
+/-- Negative control 21b: using `shl 12` (`4096`) instead of `shl 13` (`8192`) in `512T` `m87`/`m88`
+    collides thread `256` (even, byte `4096`) with thread `1` (odd, byte `4096`). -/
+theorem gray_w19_neg_control_bfly_wrong_shift_collides :
+    ∃ t1 t2 : Nat, t1 < 512 ∧ t2 < 512 ∧ t1 ≠ t2 ∧
+      (t1 / 2) * 32 + (t1 % 2) * 4096 = (t2 / 2) * 32 + (t2 % 2) * 4096 := by
+  refine ⟨256, 1, by decide, by decide, by decide, by decide⟩
+
+/-- Negative control 21c: packing `32` `f64` shards at `8 B` stride places shards `0` and `15`
+    inside the same `128 B` cache line (false sharing), proving `shl 7` (`128 B` padding) is needed. -/
+theorem vsum_w19_neg_control_unpadded_s32_shares_line :
+    (0 * 8) / 128 = (15 * 8) / 128 := by
+  decide
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -3493,3 +3599,12 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.f32_radix_neg_control_missing_sign_or_inverts_order
 #print axioms OmegaKernelForgeInvariants.goldilocks_neg_control_wrong_eps_breaks_mod
 #print axioms OmegaKernelForgeInvariants.q4_swar_neg_control_dropped_lane15_error
+
+#print axioms OmegaKernelForgeInvariants.hist_w19_magic_div148_exact
+#print axioms OmegaKernelForgeInvariants.hist_w19_m100_c107_3round_exact
+#print axioms OmegaKernelForgeInvariants.gray_w19_bfly_stg256_bijection
+#print axioms OmegaKernelForgeInvariants.gray_w19_m83_4x48k_tma_and_tail112_exact
+#print axioms OmegaKernelForgeInvariants.vsum_w19_tile_partitions_and_s8p_exact
+#print axioms OmegaKernelForgeInvariants.hist_w19_neg_control_magic_div148_overflow_fails
+#print axioms OmegaKernelForgeInvariants.gray_w19_neg_control_bfly_wrong_shift_collides
+#print axioms OmegaKernelForgeInvariants.vsum_w19_neg_control_unpadded_s32_shares_line
