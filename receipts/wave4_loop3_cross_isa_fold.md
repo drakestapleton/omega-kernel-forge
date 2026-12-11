@@ -4,7 +4,7 @@
 - **Anchor:** `omega-kernel-forge @ f12ecf4` + `omega-drv/tables/chips.tsv` (table-driven, 4/4 rows matched: `sm121`, `b200-sxm`, `amd-mi300x`, `rv64-rvv`)
 - **Pure-OM-2 Assimilator:** `src/silicon_assimilator.om` (`omega-inspector scan --strict CLEAN`)
 - **Canonical Goldilocks Field ($\mathbb{F}_p, p = 2^{64} - 2^{32} + 1$, N=65,536) Bit-Exact 3-ISA Parity:**
-  - ARM64 Spark (`sm121` host, `CPU_ONLY` + prior live GB10 `FULL_WORKLOAD_GPU_PASS` `998.522 TFLOPS`): `canon=0xdd3ffcf463006328`, `flip=0xc2c8fa95b8b96693`
+  - ARM64 Spark (`sm121` host, `CPU_ONLY` + prior live GB10 OMMA register-loop `MICROKERNEL_SASS_PASS` `998.522 TFLOPS`, `XID_DELTA=0` per `evidence/spark_gb10_live_silicon_receipt.txt`): `canon=0xdd3ffcf463006328`, `flip=0xc2c8fa95b8b96693`
   - x86_64 (`silicon_assimilator-x86linux` under `qemu-x86_64`, `QEMU_EMULATED`): `canon=0xdd3ffcf463006328`, `flip=0xc2c8fa95b8b96693`
   - RISC-V 64-bit Vector (`build/goldilocks_rv64v.elf`, 4,224 B standalone RV64GCV ELF emitted directly by pure OM-2, `qemu-riscv64 -cpu rv64,v=true,vlen=256`, `QEMU_EMULATED`): `canon=0xdd3ffcf463006328`, `flip=0xc2c8fa95b8b96693`, negative control `-cpu rv64,v=false` -> `SIGILL (rc=132)`
 - **Canonical 410,432 B OMZG01 Goldilocks $\mathbb{F}_{p^2}$ FRI ZK-STARK Fold:**

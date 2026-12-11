@@ -1,0 +1,206 @@
+{
+  "timestamp_utc": "2026-12-11T07:13:53Z",
+  "gpu": "NVIDIA B200",
+  "cc": "10.0",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "scope": "FULL_WORKLOAD_GPU_PASS",
+  "tracks": {
+    "matmul_v3": {
+      "small_tests": {
+        "64x64x64": {
+          "ok": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "sample": []
+        },
+        "128x128x128": {
+          "ok": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "sample": []
+        },
+        "256x256x256": {
+          "ok": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "sample": []
+        },
+        "32x512x32": {
+          "ok": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "sample": []
+        },
+        "64x1024x64": {
+          "ok": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "sample": []
+        },
+        "1024x1536x1024": {
+          "ok": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "sample": []
+        },
+        "2048x3072x2048": {
+          "ok": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "sample": []
+        }
+      },
+      "bench_4096x5120x4096_u01": {
+        "cublas_det": {
+          "min_us": 103.456,
+          "p50_us": 109.568,
+          "mean_us": 110.298
+        },
+        "m5_p5_g16": {
+          "ok_strict": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "min_us": 110.592,
+          "p50_us": 110.592,
+          "mean_us": 110.758
+        },
+        "m6_w0_st3_g8": {
+          "ok_strict": false,
+          "bad": 37030,
+          "max_err": 1.0,
+          "min_us": 100.384,
+          "p50_us": 102.432,
+          "mean_us": 101.821
+        },
+        "m8_256x192_g8": {
+          "ok_strict": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "min_us": 113.824,
+          "p50_us": 115.904,
+          "mean_us": 115.351
+        },
+        "m8_256x192_g16": {
+          "ok_strict": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "min_us": 114.688,
+          "p50_us": 116.768,
+          "mean_us": 116.608
+        },
+        "m9_128x192_g8": {
+          "ok_strict": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "min_us": 130.176,
+          "p50_us": 131.072,
+          "mean_us": 131.519
+        },
+        "m9_128x192_g16": {
+          "ok_strict": true,
+          "bad": 0,
+          "max_err": 0.0,
+          "min_us": 131.168,
+          "p50_us": 133.184,
+          "mean_us": 134.036
+        }
+      }
+    },
+    "sort_v3": {
+      "m0_v9": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "dists": {},
+        "min_us": 2762.72,
+        "p50_us": 2767.872,
+        "mean_us": 2767.208
+      },
+      "m9_l2_64x128": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "dists": {
+          "uniform_10m": true,
+          "dups_10m": true,
+          "const_5m": true,
+          "sorted_5m": true,
+          "reverse_5m": true,
+          "outliers_5m": true,
+          "small_4097": true
+        },
+        "min_us": 2404.352,
+        "p50_us": 2408.448,
+        "mean_us": 2408.003
+      }
+    },
+    "conv2d_v3": {
+      "ok_fp32_det": false,
+      "bad": 4890,
+      "max_err": 0.03442383,
+      "min_us": 762.88,
+      "p50_us": 764.928,
+      "mean_us": 764.957
+    },
+    "vectorsum_v3": {
+      "seed_12345": {
+        "ok": true,
+        "bad": 0,
+        "max_err": 64.0,
+        "ref": -431609312.0,
+        "got": -431609376.0
+      },
+      "seed_54352": {
+        "ok": true,
+        "bad": 0,
+        "max_err": 64.0,
+        "ref": -471466528.0,
+        "got": -471466592.0
+      },
+      "seed_8841": {
+        "ok": true,
+        "bad": 0,
+        "max_err": 128.0,
+        "ref": 2123061504.0,
+        "got": 2123061632.0
+      }
+    },
+    "prefixsum_v3": {
+      "normal": {
+        "ok": true,
+        "bad": 0,
+        "max_err": 0.00195312,
+        "atol": 0.163846
+      },
+      "positive": {
+        "ok": true,
+        "bad": 0,
+        "max_err": 2.0,
+        "atol": 0.049524
+      },
+      "negative": {
+        "ok": true,
+        "bad": 0,
+        "max_err": 2.0,
+        "atol": 0.049524
+      },
+      "alternating": {
+        "ok": true,
+        "bad": 0,
+        "max_err": 0.00048828,
+        "atol": 0.040967
+      },
+      "sparse": {
+        "ok": true,
+        "bad": 0,
+        "max_err": 0.00012207,
+        "atol": 0.009172
+      }
+    },
+    "vectoradd_v3": {
+      "ok_exact": true
+    }
+  },
+  "XID_DELTA": 0
+}

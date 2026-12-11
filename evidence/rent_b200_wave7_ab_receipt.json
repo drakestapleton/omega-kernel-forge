@@ -1,0 +1,149 @@
+{
+  "timestamp_utc": "2026-12-11T06:00:14Z",
+  "gpu": "NVIDIA B200",
+  "cc": "10.0",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "tracks": {
+    "sort_v3": {
+      "m0_v9": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "extra_ok": {},
+        "min_us": 2762.688,
+        "p50_us": 2767.904,
+        "mean_us": 2769.795
+      },
+      "m3_q4096": {
+        "ok": true,
+        "ok1": true,
+        "ok2": true,
+        "extra_ok": {
+          "unif_10m": true,
+          "const_5m": true,
+          "rev_5m": true,
+          "small_1m": true,
+          "negzero_5m": true
+        },
+        "min_us": 2604.032,
+        "p50_us": 2623.488,
+        "mean_us": 2621.535
+      }
+    },
+    "conv2d_v3": {
+      "m8_base": {
+        "ok_fp64": true,
+        "max_err_fp64": 0.000977,
+        "extra_ok": {},
+        "min_us": 763.904,
+        "p50_us": 766.976,
+        "mean_us": 767.124
+      },
+      "m9_gauss9": {
+        "ok_fp64": true,
+        "max_err_fp64": 0.000977,
+        "extra_ok": {
+          "odd7": true,
+          "mid15": true
+        },
+        "min_us": 868.352,
+        "p50_us": 884.768,
+        "mean_us": 883.725
+      },
+      "m10_gauss10": {
+        "ok_fp64": true,
+        "max_err_fp64": 0.000977,
+        "extra_ok": {
+          "odd7": true,
+          "mid15": true
+        },
+        "min_us": 976.992,
+        "p50_us": 993.312,
+        "mean_us": 991.447
+      }
+    },
+    "matmul_v3": {
+      "cublas": {
+        "min_us": 103.552,
+        "p50_us": 106.528,
+        "mean_us": 106.527
+      },
+      "m0_g8": {
+        "ok": true,
+        "max_err": 0.0,
+        "min_us": 112.64,
+        "p50_us": 114.688,
+        "mean_us": 114.234
+      },
+      "m5_p5_g4": {
+        "ok": true,
+        "max_err": 0.0,
+        "min_us": 112.672,
+        "p50_us": 114.72,
+        "mean_us": 114.78
+      },
+      "m5_p5_g8": {
+        "ok": true,
+        "max_err": 0.0,
+        "min_us": 112.64,
+        "p50_us": 112.672,
+        "mean_us": 113.69
+      },
+      "m5_p5_g16": {
+        "ok": true,
+        "max_err": 0.0,
+        "min_us": 111.84,
+        "p50_us": 112.736,
+        "mean_us": 113.382
+      },
+      "m6_sk6_g4": {
+        "ok": true,
+        "max_err": 0.25,
+        "min_us": 117.92,
+        "p50_us": 118.816,
+        "mean_us": 119.171
+      },
+      "m6_sk6_g8": {
+        "ok": true,
+        "max_err": 0.25,
+        "min_us": 118.784,
+        "p50_us": 118.816,
+        "mean_us": 119.104
+      },
+      "m6_sk6_g16": {
+        "ok": true,
+        "max_err": 0.125,
+        "min_us": 118.784,
+        "p50_us": 118.816,
+        "mean_us": 119.251
+      },
+      "m6_sk6_st2_g8": {
+        "ok": true,
+        "max_err": 0.25,
+        "min_us": 114.688,
+        "p50_us": 116.768,
+        "mean_us": 116.45
+      },
+      "4096cube_cublas": {
+        "min_us": 91.232,
+        "p50_us": 92.16,
+        "mean_us": 92.672
+      },
+      "4096cube_m5_g8": {
+        "ok": true,
+        "max_err": 0.0,
+        "min_us": 91.296,
+        "p50_us": 92.192,
+        "mean_us": 92.367
+      },
+      "4096cube_m6_g8": {
+        "ok": true,
+        "max_err": 0.125,
+        "min_us": 94.208,
+        "p50_us": 96.256,
+        "mean_us": 96.218
+      }
+    }
+  }
+}
