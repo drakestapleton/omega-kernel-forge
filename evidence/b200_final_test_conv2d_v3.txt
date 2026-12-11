@@ -1,0 +1,45 @@
+Submitting to leaderboard: conv2d_v3
+GPU: B200
+Mode: test
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/conv2d_v3/submission.py
+
+Waiting for results...
+Submission 983256 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 983256 status: running (0s)
+Submission 983256 status: running (5s)
+Submission 983256 status: running (10s)
+Submission 983256 status: running (15s)
+Submission 983256 status: running (20s)
+Submission 983256 status: succeeded - Modal B200 queue: 0 queued jobs (25s)
+
+✅ seed: 4242; size: 32; batch: 1; channels: 16; kernelsize: 4
+
+✅ seed: 5236; size: 32; batch: 2; channels: 16; kernelsize: 4
+
+✅ seed: 1001; size: 64; batch: 1; channels: 32; kernelsize: 4
+
+✅ seed: 5531; size: 64; batch: 2; channels: 32; kernelsize: 8
+
+✅ seed: 9173; size: 128; batch: 1; channels: 64; kernelsize: 8
+
+{
+  "done": true,
+  "file_name": "submission.py",
+  "job": {
+    "error": null,
+    "status": "succeeded"
+  },
+  "leaderboard": "conv2d_v3",
+  "runs": [
+    {
+      "end_time": "2026-12-11T08:06:26.143977Z",
+      "mode": "test",
+      "passed": true,
+      "runner": "B200",
+      "score": null,
+      "secret": false,
+      "start_time": "2026-12-11T08:06:02.867907Z"
+    }
+  ],
+  "submission_id": 983256
+}

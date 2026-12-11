@@ -320,8 +320,8 @@ L_REDUCE_CTA:
     cvt.u64.u32 %rd_sum, %r_sum;
     red.relaxed.gpu.global.add.u64 [%rd_optr], %rd_sum;
 L_TICKET_BAR:
-    bar.sync 1, 256;
     fence.acq_rel.gpu;
+    bar.sync 1, 256;
     setp.eq.u32 %p_zero, %r_tid, 0;
     @!%p_zero bra L_TICKET_WAIT;
     atom.acq_rel.gpu.global.add.u32 %r_s0, [%rd_tick], %r_one;
@@ -338,7 +338,7 @@ L_TICKET_WAIT:
     shl.b32 %r_ooff, %r_tid, 3;
     cvt.u64.u32 %rd_t0, %r_ooff;
     add.u64 %rd_optr, %rd_scr, %rd_t0;
-    ld.global.cg.u64 %rd_sum, [%rd_optr];
+    ld.acquire.gpu.global.u64 %rd_sum, [%rd_optr];
     mov.u64 %rd_t1, 0;
     st.global.cg.u64 [%rd_optr], %rd_t1;
     add.u64 %rd_optr, %rd_out, %rd_t0;

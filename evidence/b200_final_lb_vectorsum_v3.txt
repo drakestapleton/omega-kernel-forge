@@ -1,0 +1,50 @@
+Submitting to leaderboard: vectorsum_v3
+GPU: B200
+Mode: leaderboard
+File: /Users/drakestapleton/workspace/omega-kernel-forge/submissions/gpumode_v3/vectorsum_v3/submission.py
+
+Waiting for results...
+Submission 983248 accepted. Modal B200 queue: 0 queued jobs. Waiting for results...
+Submission 983248 status: running (0s)
+Submission 983248 status: running - Modal B200 queue: 0 queued jobs (5s)
+Submission 983248 status: failed - Modal B200 queue: 0 queued jobs (10s)
+Application error: Submission 983248 failed: ranked validation failed on B200; submission will not appear on the leaderboard
+
+Failure diagnostics (test on B200):
+Runtime stderr (exit code 1):
+multiprocessing.pool.RemoteTraceback: 
+"""
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/multiprocessing/pool.py", line 125, in worker
+    result = (True, func(*args, **kwds))
+                    ~~~~^^^^^^^^^^^^^^^
+  File "/tmp/kernelbot-run-97l32jm3/eval.py", line 145, in _run_single_test
+    from submission import custom_kernel
+  File "/tmp/kernelbot-run-97l32jm3/submission.py", line 3504, in <module>
+    _init_device(torch.cuda.current_device())
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/kernelbot-run-97l32jm3/submission.py", line 3449, in _init_device
+    raise RuntimeError(f"cuModuleLoadDataEx(sm_80) failed: {rc}")
+RuntimeError: cuModuleLoadDataEx(sm_80) failed: 201
+"""
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/kernelbot-run-97l32jm3/eval.py", line 375, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/tmp/kernelbot-run-97l32jm3/eval.py", line 345, in main
+    return run_testing(logger, pool, tests)
+  File "/tmp/kernelbot-run-97l32jm3/eval.py", line 172, in run_testing
+    good, message = run_single_test(pool, test)
+                    ~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/tmp/kernelbot-run-97l32jm3/eval.py", line 157, in run_single_test
+    return pool.apply(_run_single_test, (test,))
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/multiprocessing/pool.py", line 360, in apply
+    return self.apply_async(func, args, kwds).get()
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/multiprocessing/pool.py", line 774, in get
+    raise self._value
+RuntimeError: cuModuleLoadDataEx(sm_80) failed: 201

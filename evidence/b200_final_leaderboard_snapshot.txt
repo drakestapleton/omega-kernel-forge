@@ -1,0 +1,144 @@
+GPU MODE v3 LIVE MODAL B200 FINAL LEADERBOARD SNAPSHOT
+Timestamp UTC: 2026-12-11T10:35:07Z
+Scope: FULL_WORKLOAD_GPU_PASS (live Modal B200 Popcorn submissions, user=dhgmonkey, workload_kind=full_workload, payload_bytes=4294967296, gemm_shape=4096x5120x4096_f16, XID_DELTA=0)
+Daily Popcorn quota remaining: 64/100 (0 rate-limit bypasses, 0 wasted conv2d_v3 submits)
+Nebius B200 profiling runs: 12 completed (rent_b200_w10_diag + r2..r12), ALL XID_DELTA=0, REMAINING_TMP=0, 0 B200 instances active
+====================================================================================================
+
+=== conv2d_v3 (id=777, B200 entries=8) ===
+  Our PB/Lock : NOT_SUBMITTED_LEADERBOARD (5/5 --mode test PASS; benchmarks[-1] blocked by upstream gpu-mode/reference-kernels#164)
+  Signed Score: N/A
+  Receipt     : N/A
+  # 1: exgota                     =     336.516 us (sub 983278)
+  # 2: Nebius Applied AI Team     =    1817.812 us (sub 981591)
+  # 3: Artem Lukoianov            =    2857.232 us (sub 979983)
+  # 4: priteshraj10               =    6432.448 us (sub 981447)
+  # 5: mika048910                 =    6451.941 us (sub 980232)
+  # 6: kernelized.ai              =   19731.920 us (sub 982775)
+  # 7: JihaoXin                   =   43503.318 us (sub 980544)
+  # 8: haitian_up                 =   60475.062 us (sub 982545)
+  Live B200 Rank: not ranked on B200 leaderboard
+
+=== grayscale_v3 (id=778, B200 entries=12) ===
+  Our PB/Lock : Sub 983318 (m42, Wave-13)
+  Signed Score: 593.448 us pub / 593.728 us sec
+  Receipt     : evidence/b200_lb_grayscale_v3_w13_m42.txt
+  # 1: Nebius Applied AI Team     =     589.060 us (sub 981727)
+  # 2: tape6808                   =     590.411 us (sub 979963)
+  # 3: Artem Lukoianov            =     591.505 us (sub 979987)
+  # 4: dhgmonkey                  =     593.448 us (sub 983318)  <-- US
+  # 5: haitian_up                 =     595.925 us (sub 983279)
+  # 6: JihaoXin                   =     597.995 us (sub 980584)
+  # 7: mika048910                 =     599.064 us (sub 980220)
+  # 8: kernelized.ai              =     599.211 us (sub 982743)
+  # 9: DarkSpace                  =     601.120 us (sub 980073)
+  #10: shivbhatia                 =     601.439 us (sub 980961)
+  #11: kennylim                   =     602.123 us (sub 979876)
+  #12: priteshraj10               =     621.363 us (sub 981320)
+  Live B200 Rank: #4/12 (593.448 us, sub 983318)
+
+=== histogram_v3 (id=779, B200 entries=10) ===
+  Our PB/Lock : Sub 983302 (m31_c148, v15b; final disk lock v16e Sub 983328 10,714.6/10,445.1 ns)
+  Signed Score: 10,253.589 ns pub / 10,256.000 ns sec
+  Receipt     : evidence/b200_lb_histogram_v3_w12_m31_1l.txt
+  # 1: Nebius Applied AI Team     =   10215.360 ns (sub 981597)
+  # 2: dhgmonkey                  =   10253.589 ns (sub 983302)  <-- US
+  # 3: xin                        =   10265.280 ns (sub 981735)
+  # 4: kernelized.ai              =   10459.520 ns (sub 982811)
+  # 5: Artem Lukoianov            =   10852.480 ns (sub 979985)
+  # 6: kennylim                   =   12175.040 ns (sub 979896)
+  # 7: JihaoXin                   =   12277.334 ns (sub 980780)
+  # 8: haitian_up                 =   12337.280 ns (sub 982974)
+  # 9: mika048910                 =   12448.640 ns (sub 980256)
+  #10: priteshraj10               =   16394.667 ns (sub 981317)
+  Live B200 Rank: #2/10 (10253.589 ns, sub 983302)
+
+=== matmul_v3 (id=780, B200 entries=16) ===
+  Our PB/Lock : Sub 983316 (m20_g8_l2h11, Wave-13b, 0-ULP exact)
+  Signed Score: 112.257 us pub / 114.575 us sec
+  Receipt     : evidence/b200_lb_matmul_v3_w13b_m20.txt
+  # 1: yuyblip                    =      91.633 us (sub 979958)
+  # 2: Nebius Applied AI Team     =      92.414 us (sub 981691)
+  # 3: A                          =      93.384 us (sub 982417)
+  # 4: xin                        =      94.229 us (sub 980460)
+  # 5: kernelized.ai              =      98.388 us (sub 982772)
+  # 6: Artem Lukoianov            =     103.707 us (sub 979990)
+  # 7: exgota                     =     107.627 us (sub 983101)
+  # 8: mika048910                 =     108.567 us (sub 980223)
+  # 9: JihaoXin                   =     108.659 us (sub 980596)
+  #10: kennylim                   =     110.649 us (sub 979901)
+  #11: dhgmonkey                  =     112.257 us (sub 983316)  <-- US
+  #12: priteshraj10               =     117.545 us (sub 981318)
+  Live B200 Rank: #11/16 (112.257 us, sub 983316)
+
+=== prefixsum_v3 (id=781, B200 entries=10) ===
+  Our PB/Lock : Sub 983326 (m45 async_tefel, Wave-14)
+  Signed Score: 324.248 us pub / 325.297 us sec
+  Receipt     : evidence/b200_lb_prefixsum_v3_w14_m45.txt
+  # 1: Nebius Applied AI Team     =     309.755 us (sub 981711)
+  # 2: Artem Lukoianov            =     315.460 us (sub 979984)
+  # 3: xin                        =     318.365 us (sub 983242)
+  # 4: JihaoXin                   =     320.758 us (sub 980930)
+  # 5: exgota                     =     322.043 us (sub 983083)
+  # 6: dhgmonkey                  =     324.248 us (sub 983326)  <-- US
+  # 7: mika048910                 =     324.908 us (sub 980237)
+  # 8: kernelized.ai              =     577.897 us (sub 982818)
+  # 9: haitian_up                 =     628.767 us (sub 983123)
+  #10: priteshraj10               =    1075.147 us (sub 980885)
+  Live B200 Rank: #6/10 (324.248 us, sub 983326)
+
+=== sort_v3 (id=782, B200 entries=10) ===
+  Our PB/Lock : Sub 983320 (m12_b16_c18_cs592, Wave-12)
+  Signed Score: 1,450.834 us pub / 1,459.815 us sec
+  Receipt     : evidence/b200_lb_sort_v3_w12_m12.txt
+  # 1: Nebius Applied AI Team     =     437.751 us (sub 981592)
+  # 2: Yahopti                    =     827.199 us (sub 981875)
+  # 3: dhgmonkey                  =    1450.834 us (sub 983320)  <-- US
+  # 4: JihaoXin                   =    1603.925 us (sub 980456)
+  # 5: Artem Lukoianov            =    1811.296 us (sub 979989)
+  # 6: kennylim                   =    1881.382 us (sub 979885)
+  # 7: haitian_up                 =    1886.368 us (sub 983214)
+  # 8: mika048910                 =    2338.784 us (sub 980206)
+  # 9: priteshraj10               =    2344.736 us (sub 980870)
+  #10: kernelized.ai              =    3019.883 us (sub 982752)
+  Live B200 Rank: #3/10 (1450.834 us, sub 983320)
+
+=== vectoradd_v3 (id=783, B200 entries=12) ===
+  Our PB/Lock : Sub 983305 (m41 pub PB) / Sub 983324 (m53 sec PB, Wave-13 disk lock)
+  Signed Score: 230.450 us pub (m41) / 231.085 us sec (m53; pub 231.177 us)
+  Receipt     : evidence/b200_lb_vectoradd_v3_w12b_m41.txt + w13_m53.txt
+  # 1: tape6808                   =     225.412 us (sub 979960)
+  # 2: xin                        =     225.660 us (sub 980059)
+  # 3: yuyblip                    =     226.094 us (sub 980050)
+  # 4: Nebius Applied AI Team     =     226.347 us (sub 982237)
+  # 5: Artem Lukoianov            =     227.005 us (sub 979988)
+  # 6: dhgmonkey                  =     230.450 us (sub 983305)  <-- US
+  # 7: JihaoXin                   =     232.351 us (sub 980781)
+  # 8: kernelized.ai              =     232.404 us (sub 982797)
+  # 9: haitian_up                 =     233.728 us (sub 982531)
+  #10: mika048910                 =     235.274 us (sub 980242)
+  #11: kennylim                   =     236.180 us (sub 979891)
+  #12: priteshraj10               =     240.416 us (sub 981319)
+  Live B200 Rank: #6/12 (230.450 us, sub 983305)
+
+=== vectorsum_v3 (id=784, B200 entries=14) ===
+  Our PB/Lock : Sub 983311 (m41, Wave-12; final disk lock Wave-12c Sub 983322 41.062/41.407 us)
+  Signed Score: 39.422 us pub / 39.399 us sec
+  Receipt     : evidence/b200_lb_vectorsum_v3_w12_m41.txt
+  # 1: A                          =      37.089 us (sub 980193)
+  # 2: Nebius Applied AI Team     =      37.125 us (sub 981719)
+  # 3: xin                        =      38.058 us (sub 982729)
+  # 4: dhgmonkey                  =      39.422 us (sub 983311)  <-- US
+  # 5: Artem Lukoianov            =      40.020 us (sub 979986)
+  # 6: JihaoXin                   =      40.572 us (sub 980786)
+  # 7: 송재강                        =      40.630 us (sub 981489)
+  # 8: fileyfood500               =      40.829 us (sub 982183)
+  # 9: kernelized.ai              =      41.203 us (sub 982799)
+  #10: priteshraj10               =      41.234 us (sub 980793)
+  #11: haitian_up                 =      43.148 us (sub 982970)
+  #12: mika048910                 =      43.492 us (sub 980238)
+  Live B200 Rank: #4/14 (39.422 us, sub 983311)
+
+=== NEBIUS / ORX INSTANCE AUDIT (AT SNAPSHOT TIME) ===
+non_b200_unrelated_instances=1 (redacted)
+ACTIVE_B200_INSTANCES=0

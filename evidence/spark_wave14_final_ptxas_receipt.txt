@@ -1,0 +1,13 @@
+ptxas: NVIDIA (R) Ptx optimizing assembler
+Copyright (c) 2005-2025 NVIDIA Corporation
+Built on Wed_Aug_20_01:53:56_PM_PDT_2025
+Cuda compilation tools, release 13.0, V13.0.88
+TRACK=conv2d_v3 parity=EXACT/EXACT/EXACT e100=24 e80=24 regs100=22/39/38/32/32/32/38/38/30/34/32/32/32/32/29/34/46/33/32/56/37/40/38/38 spills=0 const256=0 cubin100=2b8080decd11bf64 cubin80=02eaea768b29a4a7
+TRACK=grayscale_v3 parity=EXACT/EXACT/EXACT e100=15 e80=2 regs100=18/54/54/22/22/22/34/35/54/22/54/30/30/22/53 spills=0 const256=0 cubin100=2f09343a7fcfcec0 cubin80=3a41a5049030d746
+TRACK=histogram_v3 parity=EXACT/EXACT/EXACT e100=48 e80=1 regs100=47/32/32/32/32/32/32/47/32/32/40/47/47/47/32/32/32/32/32/32/32/32/32/32/40/32/32/32/48/32/32/32/39/32/32/48/32/40/40/40/44/32/40/6/40/32/32/32 spills=0 const256=0 cubin100=ec1916e4bbf50501 cubin80=885b60efb084521e
+TRACK=matmul_v3 parity=EXACT/EXACT/EXACT e100=26 e80=3 regs100=96/93/91/92/94/54/93/92/93/71/88/95/86/56/62/63/80/55/44/108/63/70/48/38/96/64 spills=0 const256=0 cubin100=2ab7ffb8c841f497 cubin80=5dad71f4e3b65b1d
+TRACK=prefixsum_v3 parity=EXACT/EXACT/EXACT e100=13 e80=3 regs100=40/64/64/64/64/64/64/64/64/64/64/56/40 spills=0 const256=0 cubin100=e1a52318229b97f4 cubin80=1b3c11a9c93ca3cf
+TRACK=sort_v3 parity=EXACT/EXACT/EXACT e100=17 e80=5 regs100=40/40/40/31/40/21/25/18/14/32/40/22/40/40/22/40/31 spills=0 const256=0 cubin100=9fcc4c52d73bbb3d cubin80=ae35acb173e70f69
+TRACK=vectoradd_v3 parity=EXACT/EXACT/EXACT e100=60 e80=2 regs100=16/26/34/34/26/26/26/26/26/26/30/30/26/26/30/30/30/30/26/30/26/30/34/32/30/32/30/32/32/22/30/32/32/30/30/40/30/30/22/32/32/30/32/30/34/32/30/32/32/30/30/56/40/34/32/34/32/56/46/30 spills=0 const256=0 cubin100=cfef1a3b96f6369e cubin80=c8e36f115b77bdf9
+TRACK=vectorsum_v3 parity=EXACT/EXACT/EXACT e100=35 e80=1 regs100=32/32/24/32/32/32/32/32/24/24/24/24/32/24/24/24/24/24/32/24/24/24/24/32/20/19/32/26/32/32/34/27/31/6/6 spills=0 const256=0 cubin100=381e15327b6269df cubin80=d8dea3fa796e91ca
+ALL_TRACKS_PASS total_sm100a_entries=238 total_sm80_entries=41 total_entries=279 zero_spill=100% const256=0
