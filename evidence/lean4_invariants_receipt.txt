@@ -173,3 +173,7 @@
 'OmegaKernelForgeInvariants.vsum_w20_neg_control_offbyone_hangs' does not depend on any axioms
 'OmegaKernelForgeInvariants.hist_w20_neg_control_bad_r16_mask_collides' depends on axioms: [propext]
 'OmegaKernelForgeInvariants.gray_w20_neg_control_const_parity_races' does not depend on any axioms
+'OmegaKernelForgeInvariants.vsum_w21_zerobar_warp_partition_exact' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'OmegaKernelForgeInvariants.vsum_w21_neg_control_unpadded_s32_false_shares' does not depend on any axioms

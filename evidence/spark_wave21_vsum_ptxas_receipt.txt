@@ -1,0 +1,69 @@
+WAVE21_SPARK_AUDIT=PASS
+OMC=/home/drakestapleton/omega-mv/seed/out/omc
+SM100A_ENTRIES=107 SM80_ENTRIES=1
+SHA100=f30281fec7b25a23e67ebe06cde864a018edc3668e75420e778775009f2af225 SHA80=d9b9ea17014271ebb3af3d82ca089d68a1a0844044982432371eabe36c1ff38c
+SPILLS=0 STL_LDL=0 CALL_REL=0 CONST256=0
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_nobar_v8_64k_256t_naef_s128_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_nobar_v8_64k_256t_naef_s128_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_nobar_v8_32k_512t_naef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_nobar_v8_32k_512t_naef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 26 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_nobar_v8_16k_64t_naef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_nobar_v8_16k_64t_naef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_nobar_v8_128k_256t_na256ef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_nobar_v8_128k_256t_na256ef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_nobar_v4_128k_256t_naef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_nobar_v4_128k_256t_naef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_nobar_v8_32k_128t_naef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_nobar_v8_32k_128t_naef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_nobar_v8_256k_256t_naef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_nobar_v8_256k_256t_naef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_nobar_v8_128k_256t_naef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_nobar_v8_128k_256t_naef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_pdl_nobar_v8_64k_256t_naef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_pdl_nobar_v8_64k_256t_naef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_nobar_v8x4_64k_512t_na256b_ef_s32_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_nobar_v8x4_64k_512t_na256b_ef_s32_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_nobar_v8x4_64k_512t_na256b_ef_s128_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_nobar_v8x4_64k_512t_na256b_ef_s128_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 32 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_nobar_v8_32k_512t_na256b_s128_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_nobar_v8_32k_512t_na256b_s128_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 0 barriers
+--
+ptxas info    : Compiling entry function 'omega_vectorsum_nobar_v4_32k_512t_na_ef_s128_sm100a' for 'sm_100a'
+ptxas info    : Function properties for omega_vectorsum_nobar_v4_32k_512t_na_ef_s128_sm100a
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 24 registers, used 0 barriers

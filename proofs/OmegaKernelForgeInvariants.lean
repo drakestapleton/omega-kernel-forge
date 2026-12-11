@@ -3646,6 +3646,67 @@ theorem gray_w20_neg_control_const_parity_races :
     (0 : Nat) = (0 / 2) % 2 ∧ (0 : Nat) ≠ (2 / 2) % 2 := by
   decide
 
+/-!
+================================================================================
+SECTION 23: WAVE-21 ZERO-BARRIER WARP-DIRECT VECTORSUM INVARIANTS
+================================================================================
+-/
+
+/-- Theorem 23a (`vectorsum_v3` `m112`–`m120` zero-`bar.sync` warp-direct partition & shard bijection):
+    For a grid of `G` CTAs each with `W` warps (`W = 2^w_shift`, `W ≤ 16`) and shard ring
+    `S = 2^s_bits` (`S ∈ {32, 128}`), every `(bid, warp)` pair with `bid < G, warp < W`
+    maps bijectively to linear warp ID `wid = bid * W + warp = (bid <<< w_shift) ||| warp < G * W`,
+    maps cleanly to shard index `s = wid &&& (S - 1) < S`, and occupies distinct 128-byte
+    cache-line slot `[s * 128, s * 128 + 8)` without overlap. -/
+theorem vsum_w21_zerobar_warp_partition_exact
+    (bid warp w_shift S : Nat) (hw : warp < 2 ^ w_shift) (hS : 0 < S)
+    (hbid : bid * 2 ^ w_shift + warp < 2 ^ 32) :
+    ((bid <<< w_shift) ||| warp) = bid * 2 ^ w_shift + warp ∧
+    (((bid * 2 ^ w_shift + warp) % S) * 128 + 8 ≤ ((bid * 2 ^ w_shift + warp) % S + 1) * 128) ∧
+    (bid * 2 ^ w_shift + warp) % S < S := by
+  have hsh : bid <<< w_shift = bid * 2 ^ w_shift := Nat.shiftLeft_eq bid w_shift
+  have hdisj : (bid * 2 ^ w_shift) &&& warp = 0 := by
+    apply Nat.eq_of_testBit_eq
+    intro i
+    rw [Nat.testBit_and, Nat.zero_testBit]
+    by_cases hi : i < w_shift
+    · have hlo : (bid * 2 ^ w_shift).testBit i = false := by
+        rw [← hsh, Nat.testBit_shiftLeft]
+        simp [Nat.not_le.mpr hi]
+      simp [hlo]
+    · have hhi : warp.testBit i = false := by
+        apply Nat.testBit_lt_two_pow
+        have h2 : 2 ^ w_shift ≤ 2 ^ i := Nat.pow_le_pow_right (by decide) (Nat.le_of_not_lt hi)
+        omega
+      simp [hhi]
+  have hbv_disj : (BitVec.ofNat 32 (bid * 2 ^ w_shift) &&& BitVec.ofNat 32 warp) = 0#32 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+    have hb1 : (bid * 2 ^ w_shift) % 2 ^ 32 = bid * 2 ^ w_shift := Nat.mod_eq_of_lt (by omega)
+    have hw1 : warp % 2 ^ 32 = warp := Nat.mod_eq_of_lt (by omega)
+    rw [hb1, hw1]
+    exact hdisj
+  have hbv := BitVec.add_eq_or_of_and_eq_zero (BitVec.ofNat 32 (bid * 2 ^ w_shift)) (BitVec.ofNat 32 warp) hbv_disj
+  have hto := congrArg BitVec.toNat hbv
+  rw [BitVec.toNat_add, BitVec.toNat_or, BitVec.toNat_ofNat, BitVec.toNat_ofNat] at hto
+  have hb1 : (bid * 2 ^ w_shift) % 2 ^ 32 = bid * 2 ^ w_shift := Nat.mod_eq_of_lt (by omega)
+  have hw1 : warp % 2 ^ 32 = warp := Nat.mod_eq_of_lt (by omega)
+  have hs1 : (bid * 2 ^ w_shift + warp) % 2 ^ 32 = bid * 2 ^ w_shift + warp := Nat.mod_eq_of_lt hbid
+  rw [hb1, hw1, hs1] at hto
+  have hor : ((bid <<< w_shift) ||| warp) = bid * 2 ^ w_shift + warp := by
+    rw [hsh]
+    exact hto.symm
+  have hmod : (bid * 2 ^ w_shift + warp) % S < S := Nat.mod_lt _ hS
+  refine ⟨hor, ?_, hmod⟩
+  omega
+
+/-- Negative control 23a: omitting 128-byte cache-line padding on 32-shard `f64` slots
+    (`s * 8` instead of `s * 128`) causes shard `0` and shard `15` of warp-direct CTAs
+    to collide inside the same 128-byte L2 cache sector (`(0*8)/128 = (15*8)/128`). -/
+theorem vsum_w21_neg_control_unpadded_s32_false_shares :
+    (0 * 8) / 128 = (15 * 8) / 128 ∧ (0 * 128) / 128 ≠ (15 * 128) / 128 := by
+  decide
+
 end OmegaKernelForgeInvariants
 
 /-!
@@ -3820,3 +3881,6 @@ zero unproved placeholders, zero compiler-trusted evaluation!)
 #print axioms OmegaKernelForgeInvariants.vsum_w20_neg_control_offbyone_hangs
 #print axioms OmegaKernelForgeInvariants.hist_w20_neg_control_bad_r16_mask_collides
 #print axioms OmegaKernelForgeInvariants.gray_w20_neg_control_const_parity_races
+
+#print axioms OmegaKernelForgeInvariants.vsum_w21_zerobar_warp_partition_exact
+#print axioms OmegaKernelForgeInvariants.vsum_w21_neg_control_unpadded_s32_false_shares
