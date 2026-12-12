@@ -8657,7 +8657,7 @@ M89_DONE:
     setp.ge.u64 %p0, %rd4, %rd3;
     @%p0 bra M90_TAIL;
 
-    // Wave-19d: m83 (4x48K TMA) with ALL X = L2::evict_first (100% streaming X, zero L2 pollution!) + Tail-112M Y = L2::evict_last!
+    // Wave-19d: m83 (4x48K TMA) with ALL X = L2::evict_first (100% EF X, zero L2 pollution!) + Tail-112M Y = L2::evict_last!
     sub.u64 %rd7, %rd3, %rd4;
     setp.le.u64 %p4, %rd7, 1792;
 
