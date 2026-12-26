@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # build_x86linux_kit.sh -- Cross-compile static x86_64 Linux Pure-OM-2 binaries
 # for Zero-Trust deployment to ephemeral rented B200 (sm_100a) hosts.
 set -eu

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # bench_wave8b_official_b200.py -- Exact GPU MODE v3 official contract (generate_input + DeterministicContext + check_implementation)
 # + Wave-8b live B200 A/B (matmul m5/m6/m8/m9 on U(0,1), sort m9 L2-64x128 + OMEGA_SORT_PROFILE=1) + XID telemetry
 import hashlib

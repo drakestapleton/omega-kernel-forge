@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # deploy_rent_b200.sh -- Zero-Trust ephemeral deployment to RENT_B200_8X (x86_64)
 # Rule 2: Pushes ONLY static x86linux Pure-OM-2 binaries + runner to /tmp/omega_forge_b200.
 # NEVER copies SSH keys, Popcorn tokens, GitHub/Zenodo credentials, or signing keys.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # bench_wave8_b200.py -- Live B200 Wave-8 A/B (matmul p5/sk6-wave0/256x128-p7 + sort m0/m8/m3/m4 + OMEGA_SORT_PROFILE=1)
 import hashlib
 import importlib.util

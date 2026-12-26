@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # bench_wave5_b200.py -- Exact GPU MODE v3 benchmarks[-1] Wave-5 A/B suite on live B200
 import hashlib
 import importlib.util

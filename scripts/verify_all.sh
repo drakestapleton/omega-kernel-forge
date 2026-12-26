@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # verify_all.sh -- End-to-end Pure Seeded OM-2 verification gate for omega-kernel-forge
 # Compiles all 8 GPU MODE v3 Pure-Omega kernel compilers, runs --selftest + negative controls,
 # runs omega-inspector scan --strict, verifies byte-exact PTX & submission.py emission,

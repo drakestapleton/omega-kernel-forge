@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # submit_gpumode_b200.sh -- Submit all 8 Pure-Omega Blackwell kernels to GPU MODE v3 (B200) via popcorn-cli
 # Usage:
 #   1) One-time OAuth registration: popcorn-cli register github

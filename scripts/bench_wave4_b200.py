@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # bench_wave4_b200.py -- Exact GPU MODE v3 multi-shape A/B benchmark suite for OpenResearch B200
 import hashlib
 import importlib
